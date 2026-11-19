@@ -6,7 +6,6 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from .config import settings
 from .db import db, init_db
@@ -75,5 +74,25 @@ def create_app() -> FastAPI:
 
     dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
     if dist.exists():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
+        from fastapi.responses import FileResponse
+
+        index_file = dist / "index.html"
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def spa_fallback(full_path: str):
+            # Registered after the /api routers, so API wins; everything else is the SPA.
+            if full_path.startswith("api/"):
+                return JSONResponse(
+                    status_code=404,
+                    content={"error": {"code": "not_found", "message": "Not found."}},
+                )
+            candidate = (dist / full_path).resolve() if full_path else index_file
+            try:
+                candidate.relative_to(dist.resolve())
+            except ValueError:
+                candidate = index_file  # traversal attempt: serve the app shell
+            if candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(index_file)
+
     return app

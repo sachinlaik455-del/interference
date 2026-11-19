@@ -111,3 +111,20 @@ def _run_fake_job(c, monkeypatch, image_id, profile="balanced"):
     assert r.status_code == 201, r.text
     pipeline.run_job(r.json()["id"])
     return r.json()["id"]
+
+
+def test_upload_response_reports_oriented_dimensions(deployment):
+    """The upload response must match the stored (EXIF-oriented) dimensions."""
+    import io
+
+    from PIL import Image
+
+    c = deployment
+    register_and_login(c)
+    im = Image.new("RGB", (64, 40), (10, 10, 10))
+    exif = Image.Exif()
+    exif[274] = 6  # rotate 90: displayed as 40x64
+    buf = io.BytesIO()
+    im.save(buf, format="JPEG", exif=exif)
+    img = upload_image(c, buf.getvalue(), "rotated.jpg")
+    assert (img["width"], img["height"]) == (40, 64)

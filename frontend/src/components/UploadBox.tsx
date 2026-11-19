@@ -38,7 +38,7 @@ async function detectType(file: File): Promise<string | null> {
   return null;
 }
 
-export default function UploadBox({ config }: { config: UploadConfig | null }) {
+export default function UploadBox({ config, maxFiles }: { config: UploadConfig | null; maxFiles?: number }) {
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
   const [profile, setProfile] = useState("balanced");
@@ -46,11 +46,13 @@ export default function UploadBox({ config }: { config: UploadConfig | null }) {
   const navigate = useNavigate();
 
   const limits = config?.limits;
+  // Guests upload fewer files per batch than account holders; the caller knows which applies.
+  const effectiveBatch = maxFiles ?? limits?.max_batch_files ?? 8;
 
   const addFiles = useCallback(
     async (files: FileList | File[]) => {
       const maxBytes = (limits?.max_upload_mb || 20) * 1024 * 1024;
-      const maxBatch = limits?.max_batch_files || 8;
+      const maxBatch = effectiveBatch;
       const incoming = Array.from(files).slice(0, maxBatch);
       const next: Item[] = [];
       for (const file of incoming) {
@@ -65,7 +67,7 @@ export default function UploadBox({ config }: { config: UploadConfig | null }) {
       }
       setItems(next);
     },
-    [limits]
+    [limits, effectiveBatch]
   );
 
   async function start() {
@@ -92,7 +94,7 @@ export default function UploadBox({ config }: { config: UploadConfig | null }) {
     <div>
       {limits && (
         <p className="meta" style={{ marginBottom: "var(--s-3)" }}>
-          Up to {limits.max_batch_files} files per upload, {limits.max_upload_mb} MB each, formats:{" "}
+          Up to {effectiveBatch} files per upload, {limits.max_upload_mb} MB each, formats:{" "}
           {limits.formats.join(", ")}. Originals are kept private and never overwritten.
         </p>
       )}

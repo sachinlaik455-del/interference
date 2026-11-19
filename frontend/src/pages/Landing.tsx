@@ -23,7 +23,7 @@ export default function Landing() {
             account needed: upload, protect, download.
           </p>
           <div className="card" style={{ marginTop: "var(--s-6)" }}>
-            <UploadBox config={config} />
+            <UploadBox config={config} maxFiles={user?.is_guest ? config?.limits.guest_max_files : undefined} />
             <p className="hint" style={{ marginTop: "var(--s-4)", marginBottom: 0 }}>
               Files are processed on our own server, never sent to third-party AI services, and{" "}
               {user?.is_guest ? "automatically deleted within 24 hours" : "deleted after 30 days"}.{" "}

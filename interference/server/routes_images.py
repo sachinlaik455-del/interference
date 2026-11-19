@@ -111,8 +111,8 @@ def upload_images(
             delete_file(rel_path)
             raise
         log_event("image_uploaded", image_id=image_id, format=meta.format, pixels=meta.width * meta.height)
-        created.append({"id": image_id, "display_name": display_name, "width": meta.width,
-                        "height": meta.height, "format": meta.format, "size_bytes": len(data)})
+        created.append({"id": image_id, "display_name": display_name, "width": ow,
+                        "height": oh, "format": meta.format, "size_bytes": len(data)})
     return {"images": created}
 
 

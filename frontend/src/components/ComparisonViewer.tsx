@@ -205,6 +205,8 @@ export default function ComparisonViewer({ originalUrl, protectedUrl, width, hei
     };
 
     const onDown = (e: PointerEvent) => {
+      // The comparison divider has its own drag handler; don't pan the canvas under it.
+      if (dividerRef.current && dividerRef.current.contains(e.target as Node)) return;
       dragging = true;
       last = { x: e.clientX, y: e.clientY };
       (e.target as HTMLElement).classList?.add("dragging");
