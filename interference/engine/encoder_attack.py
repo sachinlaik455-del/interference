@@ -48,13 +48,16 @@ def protect_image(
     target: torch.Tensor | None = None,
     cancel_check=None,
     progress_cb=None,
+    deterministic: bool = True,
 ) -> tuple[Image.Image, dict]:
     """Optimize an L-inf-bounded perturbation against the VAE encoder.
 
     image: full-resolution RGB PIL image. target: optional latent embedding
-    (defaults to zeros, the reference demo's setting). Returns (protected RGB PIL
-    image, stats). Dimensions are preserved exactly; the perturbation is optimized
-    at `attack_res` and upsampled (bicubic + re-projection keeps the L-inf bound).
+    (defaults to zeros, the reference demo's setting). deterministic: use
+    reproducible cuDNN kernels (the shipped behavior; the benchmark disables it
+    to quantify the cost). Returns (protected RGB PIL image, stats). Dimensions
+    are preserved exactly; the perturbation is optimized at `attack_res` and
+    upsampled (bicubic + re-projection keeps the L-inf bound).
     """
     started = time.monotonic()
     dev = torch.device(device)
@@ -62,9 +65,10 @@ def protect_image(
     eps, iters, step_size = config.eps, config.iters, config.step_size
     check_every = 20
 
-    from .models import enable_deterministic_ops
+    if deterministic:
+        from .models import enable_deterministic_ops
 
-    enable_deterministic_ops()
+        enable_deterministic_ops()
 
     aw, ah = _attack_size(image.width, image.height, config.attack_res)
     attack_view = image.resize((aw, ah), Image.LANCZOS) if (aw, ah) != image.size else image

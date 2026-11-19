@@ -92,9 +92,9 @@ def run_parity(image_path: str, iters: int, seed: int) -> dict:
     x0 = reference_preprocess(original).to(device=dev, dtype=torch.float16)
     init = x0.float() + (torch.rand(x0.shape, generator=g, device=dev) * 2 * 0.06 - 0.06)
 
-    profile = PROFILES["strong"]
+    profile = PROFILES["balanced" if iters == 250 else "strong"]
     eps, step_size = profile.eps, profile.step_size
-    assert iters in (250, 1000)
+    assert profile.iters == iters
 
     # 1. Reference implementation.
     with torch.autocast("cuda"):
@@ -105,9 +105,12 @@ def run_parity(image_path: str, iters: int, seed: int) -> dict:
     ref_arr = ((adv_ref.detach() / 2 + 0.5).clamp(0, 1).squeeze(0).permute(1, 2, 0).float().cpu().numpy() * 255).round().clip(0, 255).astype(np.uint8)
 
     # 2. Our engine (same VAE object, same config; seed draws the same init tensor).
+    def _progress(fraction: float) -> None:
+        print(f"   ours: {fraction:.0%}", flush=True)
+
     ours_img, stats = protect_image(
         original, vae, profile, seed, device=registry.device, cancel_check=lambda: False,
-        progress_cb=None,
+        progress_cb=_progress,
     )
     ours_arr = np.asarray(ours_img, dtype=np.uint8)
 
