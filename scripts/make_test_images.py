@@ -9,7 +9,6 @@ from pathlib import Path
 import torch
 
 from interference.engine.models import registry
-from interference.server.config import settings
 
 PROMPTS = [
     "a candid photograph of a hiker on a mountain trail at sunrise, backpack, natural light",

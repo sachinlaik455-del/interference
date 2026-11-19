@@ -4,7 +4,7 @@ Tradeoffs are real: iteration count drives optimization time and final latent di
 epsilon is the L-inf pixel bound (in [-1,1] space) and drives both imperceptibility and
 survival of quantization.
 """
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 
 
 @dataclass(frozen=True)
@@ -68,7 +68,7 @@ def get_profile(name: str) -> ProfileConfig:
     try:
         return PROFILES[name]
     except KeyError:
-        raise KeyError(f"unknown profile: {name}")
+        raise KeyError(f"unknown profile: {name}") from None
 
 
 def public_profiles() -> list[dict]:

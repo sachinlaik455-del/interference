@@ -16,6 +16,7 @@ import time
 import numpy as np
 import torch
 from PIL import Image
+from torch.nn import functional as F
 
 from .encoder_attack import EngineError, ProtectionCancelled, _attack_size, _to_tensor
 
@@ -73,7 +74,7 @@ def protect_image(
             latents = scheduler.add_noise(
                 vae.encode(x_adv).latent_dist.mean * VAE_SCALE, noise, timesteps[:1]
             )
-            for i, t in enumerate(timesteps):
+            for t in timesteps:
                 latent_model_input = torch.cat([latents] * 2)
                 noise_pred = unet(
                     latent_model_input, t, encoder_hidden_states=prompt_embeds
@@ -101,8 +102,6 @@ def protect_image(
 
     delta = (x_adv.detach() - x).float()
     if delta.shape[-1] != image.width or delta.shape[-2] != image.height:
-        from torch.nn import functional as F
-
         delta = F.interpolate(delta, size=(image.height, image.width), mode="bicubic", align_corners=False)
     delta = torch.clamp(delta, -config.eps, config.eps)
 

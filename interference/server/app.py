@@ -1,13 +1,16 @@
 """FastAPI application factory."""
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import settings
-from .db import db, init_db, utcnow
-from .errors import ApiError, install_error_handlers
+from .db import db, init_db
+from .errors import install_error_handlers
 from .routes_auth import router as auth_router
 from .routes_images import router as images_router
 from .routes_jobs import router as jobs_router
@@ -21,12 +24,10 @@ def create_app() -> FastAPI:
 
     # CORS is narrow by default: the SPA is same-origin, so no browser cross-origin
     # access is needed. Set INTERFERENCE_ALLOWED_ORIGINS only for separate origins.
-    allowed = [
-        o.strip() for o in __import__("os").environ.get("INTERFERENCE_ALLOWED_ORIGINS", "").split(",") if o.strip()
-    ]
+    allowed = [o.strip() for o in os.environ.get("INTERFERENCE_ALLOWED_ORIGINS", "").split(",") if o.strip()]
     if "*" in allowed:
-        raise RuntimeError("INTERFERENCE_ALLOWED_ORIGINS=* is not permitted with credentialed cookies; "
-                           "list explicit origins.")  # prevents echoing any origin with credentials
+        # Would echo any origin together with credentialed cookies.
+        raise RuntimeError("INTERFERENCE_ALLOWED_ORIGINS=* is not permitted; list explicit origins.")
     if allowed:
         app.add_middleware(
             CORSMiddleware,
@@ -50,9 +51,7 @@ def create_app() -> FastAPI:
                 checks["database"] = True
                 row = conn.execute("SELECT * FROM worker_status WHERE id=1").fetchone()
                 if row and row["heartbeat_at"]:
-                    from datetime import datetime
-
-                    age = (datetime.now(utcnow_tz()) - datetime.fromisoformat(row["heartbeat_at"])).total_seconds()
+                    age = (datetime.now(UTC) - datetime.fromisoformat(row["heartbeat_at"])).total_seconds()
                     checks["worker_alive"] = age < 120
                 checks["queue_depth"] = conn.execute(
                     "SELECT COUNT(*) AS n FROM jobs WHERE status='queued'"
@@ -66,22 +65,13 @@ def create_app() -> FastAPI:
             checks["storage"] = True
         except Exception:
             pass
-        status = 200 if checks["database"] and checks["storage"] else 503
-        from fastapi.responses import JSONResponse
-
-        return JSONResponse(content={"status": "ok" if status == 200 else "degraded", "checks": checks},
-                            status_code=status)
+        ok = checks["database"] and checks["storage"]
+        return JSONResponse(
+            content={"status": "ok" if ok else "degraded", "checks": checks},
+            status_code=200 if ok else 503,
+        )
 
     dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
     if dist.exists():
         app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
     return app
-
-
-def utcnow_tz():
-    from datetime import timezone
-
-    return timezone.utc
-
-
-_ = ApiError  # re-exported for tests

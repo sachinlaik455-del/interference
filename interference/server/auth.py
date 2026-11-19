@@ -2,9 +2,9 @@
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from fastapi import Depends, HTTPException, Request, Response
+from fastapi import HTTPException, Request, Response
 
 from .config import settings
 from .db import db, utcnow
@@ -40,7 +40,7 @@ def verify_password(password: str, stored: str) -> bool:
 
 def create_session(user_id: str) -> str:
     token = secrets.token_urlsafe(32)
-    expires = datetime.now(timezone.utc) + timedelta(hours=settings.session_ttl_hours)
+    expires = datetime.now(UTC) + timedelta(hours=settings.session_ttl_hours)
     # Cookie value is signed so a tampered token never reaches a DB lookup.
     signed = f"{token}.{_sign(token)}"
     with db() as conn:

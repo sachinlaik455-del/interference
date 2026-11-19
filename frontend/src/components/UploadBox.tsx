@@ -24,7 +24,7 @@ async function detectType(file: File): Promise<string | null> {
   return null;
 }
 
-export default function UploadBox({ config, onUploaded }: { config: ProfilesConfig | null; onUploaded?: (imageId: string) => void }) {
+export default function UploadBox({ config }: { config: ProfilesConfig | null }) {
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
   const [profile, setProfile] = useState("balanced");
@@ -64,12 +64,9 @@ export default function UploadBox({ config, onUploaded }: { config: ProfilesConf
       const res = await api.post<{ images: Array<{ id: string }> }>("/api/images", form);
       setItems((prev) => prev.map((i) => (i.state === "uploading" ? { ...i, state: "done" } : i)));
       // Create one job per uploaded image with the selected profile.
-      const jobs: string[] = [];
       for (const img of res.images) {
-        const job = await api.post<{ id: string }>("/api/jobs", { image_id: img.id, profile });
-        jobs.push(job.id);
+        await api.post<{ id: string }>("/api/jobs", { image_id: img.id, profile });
       }
-      if (onUploaded && res.images[0]) onUploaded(res.images[0].id);
       if (res.images[0]) navigate(`/app/images/${res.images[0].id}`);
     } catch (err) {
       const message = (err as Error).message;

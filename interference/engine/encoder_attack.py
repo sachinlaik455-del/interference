@@ -62,13 +62,16 @@ def protect_image(
     eps, iters, step_size = config.eps, config.iters, config.step_size
     check_every = 20
 
+    from .models import enable_deterministic_ops
+
+    enable_deterministic_ops()
+
     aw, ah = _attack_size(image.width, image.height, config.attack_res)
     attack_view = image.resize((aw, ah), Image.LANCZOS) if (aw, ah) != image.size else image
 
     x = _to_tensor(attack_view, dev, dtype)
 
     vae_dtype = next(vae.parameters()).dtype
-    x_in = x.to(vae_dtype)
 
     # The optimizer state runs in fp32 like the reference (half input + fp32 noise
     # promotes there); the encoder input stays in the VAE's dtype under autocast.

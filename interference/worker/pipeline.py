@@ -4,8 +4,7 @@ Runs inside the worker process; owns GPU model lifecycle and writes real progres
 """
 import json
 
-from ..engine import ALGORITHM_VERSION, InvalidImage, inspect_image, load_validated
-from ..engine import diffusion_attack
+from ..engine import ALGORITHM_VERSION, InvalidImage, diffusion_attack, inspect_image, load_validated
 from ..engine.encoder_attack import EngineError, ProtectionCancelled, protect_image
 from ..engine.metrics import compute_quality_metrics
 from ..engine.models import registry
@@ -70,7 +69,7 @@ def run_job(job_id: str) -> None:
         try:
             inspect_image(original_bytes, settings.max_pixels)
         except InvalidImage as exc:
-            raise EngineError(f"Stored original failed validation: {exc.message}")
+            raise EngineError(f"Stored original failed validation: {exc.message}") from None
         pil_image, meta = load_validated(original_bytes, settings.max_pixels)
         _set(job_id, stage="queued", progress=0.0, heartbeat_at=utcnow())
 
@@ -106,7 +105,6 @@ def run_job(job_id: str) -> None:
         rel_path, out_sha = save_file(job["user_id"], out_bytes)
 
         import numpy as np
-        from PIL import Image as PILImage
 
         orig_arr = np.asarray(pil_image, dtype=np.uint8)
         out_arr = np.asarray(output_image, dtype=np.uint8)

@@ -1,9 +1,9 @@
 """Worker process: claims queued jobs, runs them, recovers stale jobs, purges expired files."""
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from ..engine.models import device_info, registry
+from ..engine.models import device_info
 from ..server.config import settings
 from ..server.db import db, init_db, utcnow
 from ..server.errors import log_event
@@ -36,7 +36,7 @@ def _heartbeat_loop() -> None:
 
 def _recover_stale_jobs() -> None:
     """Jobs claimed by a dead worker go back to the queue; repeated failures stop retrying."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=settings.stale_heartbeat_seconds)).isoformat(
+    cutoff = (datetime.now(UTC) - timedelta(seconds=settings.stale_heartbeat_seconds)).isoformat(
         timespec="seconds"
     )
     with db() as conn:
@@ -63,7 +63,7 @@ def _recover_stale_jobs() -> None:
 
 def _enforce_timeouts() -> None:
     cutoff = (
-        datetime.now(timezone.utc) - timedelta(minutes=settings.job_timeout_minutes)
+        datetime.now(UTC) - timedelta(minutes=settings.job_timeout_minutes)
     ).isoformat(timespec="seconds")
     with db() as conn:
         conn.execute(
@@ -77,7 +77,7 @@ def _enforce_timeouts() -> None:
 def _purge_expired_files() -> None:
     """Retention: originals, outputs, and job records past the window are removed."""
     cutoff = (
-        datetime.now(timezone.utc) - timedelta(days=settings.retention_days)
+        datetime.now(UTC) - timedelta(days=settings.retention_days)
     ).isoformat(timespec="seconds")
     with db() as conn:
         expired = conn.execute(
@@ -105,7 +105,7 @@ def _purge_expired_files() -> None:
 
 def main() -> None:
     init_db()
-    di = registry.device
+    di = device_info()
     log_event("worker_started", device=di.device, cuda=di.cuda_available,
               vram_free_gb=round(di.vram_free_gb, 2))
     t = threading.Thread(target=_heartbeat_loop, daemon=True)

@@ -18,7 +18,7 @@ import argparse
 import json
 import statistics
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -56,7 +56,7 @@ def to_array(im: Image.Image) -> np.ndarray:
     return np.asarray(im.convert("RGB"), dtype=np.uint8)
 
 
-def evaluate_image(image_path: Path, profile_name: str, out_dir: Path, sizes: int = 6) -> dict:
+def evaluate_image(image_path: Path, profile_name: str, out_dir: Path) -> dict:
     profile = PROFILES[profile_name]
     pipe = registry.pipeline()
     lpips_fn = registry.lpips_fn()
@@ -132,7 +132,7 @@ def main() -> None:
     if not image_paths:
         raise SystemExit(f"No test images in {args.images}. Run scripts/make_test_images.py first.")
 
-    started = datetime.now(timezone.utc)
+    started = datetime.now(UTC)
     all_results = []
     for p in image_paths:
         for profile in args.profiles.split(","):

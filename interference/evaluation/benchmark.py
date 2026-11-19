@@ -8,7 +8,7 @@ Usage: python -m interference.evaluation.benchmark --out evaluation/results/perf
 import argparse
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -93,7 +93,7 @@ def main() -> None:
             print(f"{profile_name:9s} {w}x{h}: {elapsed}s (peak vram {runs[-1]['peak_vram_gb']} GB)", flush=True)
 
     result = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "environment": env,
         "model_cold_load_seconds": cold_load_s,
         "runs": runs,

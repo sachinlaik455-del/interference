@@ -4,6 +4,7 @@ The 6GB-class deployment only keeps one heavy model in VRAM at a time; the pipel
 (unet + text encoder) is loaded for diffusion attacks and evaluation, then unloaded.
 """
 import gc
+import os
 import threading
 from dataclasses import dataclass
 
@@ -13,6 +14,16 @@ from diffusers import AutoencoderKL, StableDiffusionPipeline
 from ..server.config import settings
 
 _lock = threading.Lock()
+
+# Reproducible optimization: deterministic cuDNN kernels. CUBLAS_WORKSPACE_CONFIG must
+# be set before the first cuBLAS call in this process.
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+torch.backends.cudnn.deterministic = True
+torch.backends.cudnn.benchmark = False
+
+
+def enable_deterministic_ops() -> None:
+    torch.use_deterministic_algorithms(True)
 
 
 @dataclass
@@ -46,9 +57,11 @@ class ModelRegistry:
     def vae(self) -> AutoencoderKL:
         with _lock:
             if self._vae is None:
-                vae = AutoencoderKL.from_pretrained(self.model_id, subfolder="vae", variant="fp16")
                 dtype = torch.float16 if self.device == "cuda" else torch.float32
-                self._vae = vae.to(self.device, dtype=dtype).eval()
+                vae = AutoencoderKL.from_pretrained(
+                    self.model_id, subfolder="vae", variant="fp16", torch_dtype=dtype
+                )
+                self._vae = vae.to(self.device).eval()
                 for p in self._vae.parameters():
                     p.requires_grad_(False)
             return self._vae
@@ -57,9 +70,11 @@ class ModelRegistry:
     def pipeline(self) -> StableDiffusionPipeline:
         with _lock:
             if self._pipe is None:
-                pipe = StableDiffusionPipeline.from_pretrained(self.model_id, variant="fp16")
                 dtype = torch.float16 if self.device == "cuda" else torch.float32
-                self._pipe = pipe.to(self.device, dtype=dtype)
+                pipe = StableDiffusionPipeline.from_pretrained(
+                    self.model_id, variant="fp16", torch_dtype=dtype
+                )
+                self._pipe = pipe.to(self.device)
                 self._pipe.set_progress_bar_config(disable=True)
             return self._pipe
 

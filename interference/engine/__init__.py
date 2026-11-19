@@ -5,10 +5,10 @@ published methodology and the reference implementation (MadryLab/photoguard, MIT
 commit 686bea75c786cb46c88fc396a0cd0ee3d7d28c2e). Independently engineered for
 production; see docs/protection-method.md for the exact deltas.
 """
-ALGORITHM_VERSION = "1.0.0"
-
 from .encoder_attack import protect_image
 from .preprocess import InvalidImage, inspect_image, load_validated
+
+ALGORITHM_VERSION = "1.0.0"
 
 __all__ = [
     "ALGORITHM_VERSION",

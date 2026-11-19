@@ -1,6 +1,5 @@
 """Shared fixtures: isolated temp deployment, test client, a real test image."""
 import io
-import os
 import sys
 from pathlib import Path
 

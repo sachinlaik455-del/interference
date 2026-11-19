@@ -1,7 +1,6 @@
 """Visual-quality metrics. These measure fidelity, NOT protection effectiveness."""
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 
 def _to_u1(t: np.ndarray) -> torch.Tensor:
@@ -52,5 +51,3 @@ def perceptual_distance(u8_a: np.ndarray, u8_b: np.ndarray, lpips_fn, device: st
     with torch.no_grad():
         return round(float(lpips_fn(a, b)), 4)
 
-
-_ = F  # keep import surface stable for tests that patch F.interpolate

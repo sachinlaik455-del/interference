@@ -69,8 +69,9 @@ def test_encoder_attack_deterministic_with_seed(torch_env):
 
 def test_encoder_attack_reduces_latent_norm(torch_env):
     """The optimization objective must actually move: latent norm decreases vs the original."""
-    import torch
     from io import BytesIO
+
+    import torch
     from PIL import Image
 
     from interference.engine.encoder_attack import protect_image

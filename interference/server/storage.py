@@ -31,11 +31,6 @@ def read_file(rel_path: str) -> bytes:
     return resolve_path(rel_path).read_bytes()
 
 
-def file_size(rel_path: str) -> int:
-    p = resolve_path(rel_path)
-    return p.stat().st_size if p.exists() else 0
-
-
 def delete_file(rel_path: str) -> None:
     p = resolve_path(rel_path)
     if p.exists():

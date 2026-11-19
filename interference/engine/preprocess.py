@@ -5,8 +5,7 @@ Raw bytes are the source of truth; filename extensions are never trusted.
 import io
 from dataclasses import dataclass
 
-import numpy as np
-from PIL import Image, ImageCms, ImageOps
+from PIL import Image, ImageOps
 
 # PNG and WebP signatures kept for completeness; JPEG has a 3-byte prefix.
 _SIGNATURES = (
@@ -53,9 +52,9 @@ def inspect_image(data: bytes, max_pixels: int) -> ImageInspect:
         with Image.open(io.BytesIO(data)) as im:
             im.verify()  # structural integrity; rejects truncated/corrupt files
     except Image.DecompressionBombError:
-        raise InvalidImage("too_large", "Image exceeds the maximum pixel count.")
+        raise InvalidImage("too_large", "Image exceeds the maximum pixel count.") from None
     except Exception:
-        raise InvalidImage("corrupt_image", "File is not a readable image.")
+        raise InvalidImage("corrupt_image", "File is not a readable image.") from None
 
     try:
         with Image.open(io.BytesIO(data)) as im:
@@ -72,7 +71,7 @@ def inspect_image(data: bytes, max_pixels: int) -> ImageInspect:
                 im.mode == "P" and "transparency" in im.info
             )
     except Exception:
-        raise InvalidImage("corrupt_image", "File is not a readable image.")
+        raise InvalidImage("corrupt_image", "File is not a readable image.") from None
 
     if width * height > max_pixels:
         raise InvalidImage("too_large", f"Image exceeds the maximum of {max_pixels} pixels.")
@@ -109,19 +108,3 @@ def load_validated(data: bytes, max_pixels: int) -> tuple[Image.Image, ImageInsp
         mode=im.mode,
     )
     return im.convert("RGB"), meta
-
-
-def icc_profile_bytes(data: bytes) -> bytes | None:
-    try:
-        with Image.open(io.BytesIO(data)) as im:
-            return im.info.get("icc_profile")
-    except Exception:
-        return None
-
-
-def to_unit_array(im: Image.Image) -> np.ndarray:
-    """HWC uint8 array from an RGB image."""
-    return np.asarray(im, dtype=np.uint8)
-
-
-_ = ImageCms  # reserved: output-side ICC preservation happens in the worker save path

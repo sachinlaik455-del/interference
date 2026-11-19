@@ -1,16 +1,17 @@
 """Job creation, status, history, cancellation, retry, reports, and usage stats."""
 import json
 import secrets
-from datetime import datetime, timezone
+import uuid
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from ..engine import ALGORITHM_VERSION
+from ..engine.profiles import DIFFUSION_PROFILE, public_profiles
 from .auth import check_csrf, get_current_user, require_same_user
 from .config import settings
 from .db import db, utcnow
-from ..engine import ALGORITHM_VERSION
-from ..engine.profiles import DIFFUSION_PROFILE, public_profiles
 from .errors import ApiError, log_event
 from .ratelimit import enforce
 
@@ -82,7 +83,7 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
 
     profile = body.profile
     seed = body.seed if body.seed is not None else secrets.randbits(31)
-    job_id = uuid_hex()
+    job_id = uuid.uuid4().hex
     method = "diffusion_attack" if profile == "diffusion" else "encoder_attack"
 
     # Checks and insert share one transaction: concurrent requests cannot both
@@ -110,7 +111,7 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
         if duplicate:
             raise ApiError(409, "duplicate_job", "A job for this image and profile is already running.")
 
-        month_start = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00")
+        month_start = datetime.now(UTC).strftime("%Y-%m-01T00:00:00")
         monthly = conn.execute(
             "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
             (user["id"], month_start),
@@ -136,12 +137,6 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
     with db() as conn:
         row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     return _job_payload(dict(row), include_metrics=False)
-
-
-def uuid_hex() -> str:
-    import uuid
-
-    return uuid.uuid4().hex
 
 
 @router.get("/jobs")
@@ -336,7 +331,7 @@ def stats(user: dict = Depends(get_current_user)):
                 "SELECT status, COUNT(*) AS n FROM jobs WHERE user_id=? GROUP BY status", (user["id"],)
             ).fetchall()
         }
-        month_start = datetime.now(timezone.utc).strftime("%Y-%m-01T00:00:00")
+        month_start = datetime.now(UTC).strftime("%Y-%m-01T00:00:00")
         monthly = conn.execute(
             "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
             (user["id"], month_start),
@@ -381,7 +376,7 @@ def config(user: dict = Depends(get_current_user)):
 
 def _heartbeat_fresh(heartbeat_at: str) -> bool:
     try:
-        age = (datetime.now(timezone.utc) - datetime.fromisoformat(heartbeat_at)).total_seconds()
+        age = (datetime.now(UTC) - datetime.fromisoformat(heartbeat_at)).total_seconds()
         return age < 120
     except ValueError:
         return False

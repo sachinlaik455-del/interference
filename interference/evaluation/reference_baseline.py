@@ -15,7 +15,7 @@ Usage: python -m interference.evaluation.reference_baseline --image <path> [--it
 """
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
 import torch
@@ -78,7 +78,6 @@ def reference_pgd(
 
 
 def run_parity(image_path: str, iters: int, seed: int) -> dict:
-    from io import BytesIO
 
     dev = torch.device(registry.device)
     vae = registry.vae()
@@ -103,7 +102,7 @@ def run_parity(image_path: str, iters: int, seed: int) -> dict:
             x0, vae.encode, eps=eps, step_size=step_size, iters=iters,
             clamp_min=-1, clamp_max=1, init=init,
         )
-    ref_arr = ((adv_ref / 2 + 0.5).clamp(0, 1).squeeze(0).permute(1, 2, 0).float().cpu().numpy() * 255).round().clip(0, 255).astype(np.uint8)
+    ref_arr = ((adv_ref.detach() / 2 + 0.5).clamp(0, 1).squeeze(0).permute(1, 2, 0).float().cpu().numpy() * 255).round().clip(0, 255).astype(np.uint8)
 
     # 2. Our engine (same VAE object, same config; seed draws the same init tensor).
     ours_img, stats = protect_image(
@@ -125,7 +124,7 @@ def run_parity(image_path: str, iters: int, seed: int) -> dict:
             return float(vae.encode(x).latent_dist.mean.norm())
 
     result = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "model_id": settings.sd_model_id,
         "image": image_path,
         "iters": iters,

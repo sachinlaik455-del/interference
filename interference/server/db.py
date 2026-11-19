@@ -1,7 +1,7 @@
 """SQLite storage. WAL mode; the server and the worker share the database file."""
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .config import settings
 
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS worker_status (
 
 
 def utcnow() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 @contextmanager

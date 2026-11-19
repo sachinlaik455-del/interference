@@ -10,7 +10,6 @@ def test_retry_does_not_orphan_output_file(deployment, monkeypatch):
     job_id = _run_fake_job(c, monkeypatch, img["id"])
     body = c.get(f"/api/jobs/{job_id}").json()
     out_id = body["output"]["id"]
-    out = c.get(f"/api/images/{out_id}/content")
     from interference.server.db import db
     from interference.server.storage import resolve_path
 
@@ -59,7 +58,6 @@ def test_delete_image_removes_output_rows_and_files(deployment, monkeypatch):
 
 
 def test_resolve_path_rejects_escape_via_parent_dirs():
-    from interference.server import config
     from interference.server.storage import resolve_path
 
     try:

@@ -1,15 +1,14 @@
 """Image upload, retrieval, and deletion. All ownership checks are server-side."""
-import hashlib
 import io
 import uuid
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from ..engine import InvalidImage, inspect_image
 from .auth import check_csrf, get_current_user, require_same_user
 from .config import settings
 from .db import db, utcnow
-from ..engine import InvalidImage, inspect_image
 from .errors import ApiError, log_event
 from .ratelimit import enforce
 from .storage import delete_file, resolve_path, save_file
@@ -57,14 +56,15 @@ def upload_images(
         try:
             meta = inspect_image(data, settings.max_pixels)
         except InvalidImage as exc:
-            raise ApiError(422, exc.code, exc.message)
+            raise ApiError(422, exc.code, exc.message) from None
 
         rel_path, digest = save_file(user["id"], data)
         display_name = _display_name(f.filename or "image")
         image_id = uuid.uuid4().hex
         # Store the EXIF-oriented dimensions so records match what the user sees
         # (browsers orient JPEGs automatically) and what the engine will produce.
-        from PIL import Image as PILImage, ImageOps
+        from PIL import Image as PILImage
+        from PIL import ImageOps
 
         with PILImage.open(io.BytesIO(data)) as im:
             oriented = ImageOps.exif_transpose(im)
@@ -188,7 +188,20 @@ def _protected_for(original_id: str) -> dict | None:
                ORDER BY j.finished_at DESC LIMIT 1""",
             (original_id,),
         ).fetchone()
-    return dict(row) if row else None
+    if row is None:
+        return None
+    # Same field whitelist as image_detail: no storage paths, hashes, or user ids.
+    d = dict(row)
+    return {
+        "id": d["id"],
+        "display_name": d["display_name"],
+        "width": d["width"],
+        "height": d["height"],
+        "format": d["format"],
+        "size_bytes": d["size_bytes"],
+        "created_at": d["created_at"],
+        "job_id": d["job_id"],
+    }
 
 
 @router.delete("/{image_id}")

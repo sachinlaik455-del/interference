@@ -2,7 +2,9 @@
 import io
 
 from PIL import Image
+
 from tests.conftest import CSRF, make_jpeg, make_png, register_and_login, upload_image
+
 
 def png_with_ext(data: bytes, name: str):
     return [("files", (name, data, "application/octet-stream"))]
