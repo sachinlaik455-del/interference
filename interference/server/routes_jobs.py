@@ -76,6 +76,17 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
     check_csrf(request)
     enforce(request, "jobs", settings.rate_jobs, by_user=user["id"])
 
+    profile_names = [p["name"] for p in public_profiles()] + ["diffusion"]
+    if body.profile not in profile_names:
+        raise ApiError(422, "unknown_profile", "Unknown protection profile.")
+
+    profile = body.profile
+    seed = body.seed if body.seed is not None else secrets.randbits(31)
+    job_id = uuid_hex()
+    method = "diffusion_attack" if profile == "diffusion" else "encoder_attack"
+
+    # Checks and insert share one transaction: concurrent requests cannot both
+    # pass the caps against stale counts (SQLite serializes writers).
     with db() as conn:
         image = conn.execute("SELECT * FROM images WHERE id=?", (body.image_id,)).fetchone()
         if image is None:
@@ -110,22 +121,13 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
                 f"Free plan covers {settings.free_monthly_jobs} jobs per month. Quota reached.",
             )
 
-        profile_names = [p["name"] for p in public_profiles()] + ["diffusion"]
-        if body.profile not in profile_names:
-            raise ApiError(422, "unknown_profile", "Unknown protection profile.")
-
-    profile = body.profile
-    seed = body.seed if body.seed is not None else secrets.randbits(31)
-    job_id = uuid_hex()
-    batch_id = None  # single-image jobs; batch groups are formed at upload time in the UI
-    with db() as conn:
         conn.execute(
             """INSERT INTO jobs (id, user_id, image_id, batch_id, profile, method, seed, status,
                stage, progress, algorithm_version, model_id, config_json, attempts, created_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
-                job_id, user["id"], body.image_id, batch_id, profile,
-                "diffusion_attack" if profile == "diffusion" else "encoder_attack",
+                job_id, user["id"], body.image_id, None, profile,
+                method,
                 seed, "queued", "queued", 0.0, ALGORITHM_VERSION, settings.sd_model_id,
                 None, 0, utcnow(),
             ),
@@ -193,11 +195,21 @@ def cancel_job(job_id: str, request: Request, user: dict = Depends(get_current_u
     job = _job_row(job_id, user)
     if job["status"] in TERMINAL_OK:
         raise ApiError(409, "already_finished", f"Job already {job['status']}.")
-    new_status = "cancelled" if job["status"] == "queued" else "cancelling"
+    # Guarded update: if the worker claims the job between our read and write,
+    # the 'queued'->'cancelled' transition no longer applies (rowcount 0).
+    if job["status"] == "queued":
+        with db() as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET status='cancelled', stage='cancelled', finished_at=? WHERE id=? AND status='queued'",
+                (utcnow(), job_id),
+            )
+            if cur.rowcount > 0:
+                log_event("job_cancel_requested", job_id=job_id)
+                return {"ok": True, "status": "cancelled"}
     with db() as conn:
-        conn.execute("UPDATE jobs SET status=? WHERE id=?", (new_status, job_id))
+        conn.execute("UPDATE jobs SET status='cancelling' WHERE id=?", (job_id,))
     log_event("job_cancel_requested", job_id=job_id)
-    return {"ok": True, "status": new_status}
+    return {"ok": True, "status": "cancelling"}
 
 
 @router.post("/jobs/{job_id}/retry")
@@ -213,8 +225,14 @@ def retry_job(job_id: str, request: Request, user: dict = Depends(get_current_us
         ).fetchone()["n"]
         if active >= settings.max_active_jobs_per_user:
             raise ApiError(429, "active_job_limit", "Too many active jobs.")
-        # Remove a stale output from the previous attempt before requeueing.
+        # Remove a stale output from the previous attempt before requeueing:
+        # both the row and the stored file.
+        out_path = None
         if job.get("output_image_id"):
+            row = conn.execute(
+                "SELECT rel_path FROM images WHERE id=? AND kind='protected'", (job["output_image_id"],)
+            ).fetchone()
+            out_path = row["rel_path"] if row else None
             conn.execute("DELETE FROM images WHERE id=? AND kind='protected'", (job["output_image_id"],))
         conn.execute(
             """UPDATE jobs SET status='queued', stage='queued', progress=0, error_code=NULL,
@@ -222,6 +240,10 @@ def retry_job(job_id: str, request: Request, user: dict = Depends(get_current_us
                claimed_at=NULL, heartbeat_at=NULL, started_at=NULL, finished_at=NULL WHERE id=?""",
             (job_id,),
         )
+    if out_path:
+        from .storage import delete_file
+
+        delete_file(out_path)
     log_event("job_retried", job_id=job_id)
     return {"ok": True, "status": "queued"}
 
@@ -231,14 +253,19 @@ def delete_job(job_id: str, request: Request, user: dict = Depends(get_current_u
     check_csrf(request)
     job = _job_row(job_id, user)
     with db() as conn:
-        row = conn.execute(
-            "SELECT rel_path FROM images WHERE id=? AND kind='protected'", (job["output_image_id"],)
-        ).fetchone() if job.get("output_image_id") else None
+        # Remove the protected output row and file (the row is not cascaded by jobs).
+        rel_path = None
+        if job.get("output_image_id"):
+            row = conn.execute(
+                "SELECT rel_path FROM images WHERE id=? AND kind='protected'", (job["output_image_id"],)
+            ).fetchone()
+            rel_path = row["rel_path"] if row else None
+            conn.execute("DELETE FROM images WHERE id=? AND kind='protected'", (job["output_image_id"],))
         conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
-    if row:
+    if rel_path:
         from .storage import delete_file
 
-        delete_file(row["rel_path"])
+        delete_file(rel_path)
     log_event("job_deleted", job_id=job_id)
     return {"ok": True}
 

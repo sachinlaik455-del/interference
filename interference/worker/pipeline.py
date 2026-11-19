@@ -44,15 +44,21 @@ def run_job(job_id: str) -> None:
     if job is None:
         return
     job = dict(job)
-    if job["status"] == "cancelled":
-        return
     if job["status"] != "queued":
-        return  # cancelled/retry raced
+        return  # cancelled/claimed race
 
     canceller = _Canceller(job_id)
     started = utcnow()
-    _set(job_id, status="validating", stage="validating", progress=0.0, started_at=started,
-         claimed_at=started, heartbeat_at=started)
+    # Guarded claim: only transition queued -> validating. A concurrent worker or a
+    # cancel landing between our read and write must not be overwritten.
+    with db() as conn:
+        cur = conn.execute(
+            """UPDATE jobs SET status='validating', stage='validating', progress=0.0,
+               started_at=?, claimed_at=?, heartbeat_at=? WHERE id=? AND status='queued'""",
+            (started, started, started, job_id),
+        )
+        if cur.rowcount == 0:
+            return
 
     try:
         # Stage 1: validate the stored original again (defends against storage drift).

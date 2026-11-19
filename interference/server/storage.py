@@ -46,7 +46,7 @@ def resolve_path(rel_path: str) -> Path:
     """Reject anything that escapes the storage root (path traversal guard)."""
     root = settings.storage_dir.resolve()
     p = (root / rel_path).resolve()
-    if not str(p).startswith(str(root)):
+    if p != root and root not in p.parents:
         raise ValueError("invalid storage path")
     return p
 

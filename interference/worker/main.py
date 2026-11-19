@@ -92,7 +92,12 @@ def _purge_expired_files() -> None:
                     (r["id"], r["id"]),
                 ).fetchall()
             ]
-            conn.execute("DELETE FROM images WHERE id=?", (r["id"],))
+            # Output rows are not cascaded by jobs; delete them explicitly.
+            conn.execute(
+                "DELETE FROM images WHERE id=? OR id IN (SELECT output_image_id FROM jobs WHERE image_id=?)",
+                (r["id"], r["id"]),
+            )
+            conn.execute("DELETE FROM jobs WHERE image_id=?", (r["id"],))
             for rel in rels:
                 delete_file(rel)
             log_event("retention_purged", image_id=r["id"])

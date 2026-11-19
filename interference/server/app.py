@@ -24,6 +24,9 @@ def create_app() -> FastAPI:
     allowed = [
         o.strip() for o in __import__("os").environ.get("INTERFERENCE_ALLOWED_ORIGINS", "").split(",") if o.strip()
     ]
+    if "*" in allowed:
+        raise RuntimeError("INTERFERENCE_ALLOWED_ORIGINS=* is not permitted with credentialed cookies; "
+                           "list explicit origins.")  # prevents echoing any origin with credentials
     if allowed:
         app.add_middleware(
             CORSMiddleware,

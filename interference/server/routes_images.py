@@ -12,7 +12,7 @@ from .db import db, utcnow
 from ..engine import InvalidImage, inspect_image
 from .errors import ApiError, log_event
 from .ratelimit import enforce
-from .storage import delete_file, resolve_path, save_file, user_storage_bytes
+from .storage import delete_file, resolve_path, save_file
 
 router = APIRouter(prefix="/api/images", tags=["images"])
 
@@ -49,21 +49,17 @@ def upload_images(
 
     max_bytes = settings.max_upload_mb * 1024 * 1024
     quota_bytes = settings.free_storage_mb * 1024 * 1024
-    used = user_storage_bytes(user["id"])
     created = []
     for f in files:
         data = f.file.read(max_bytes + 1)
         if len(data) > max_bytes:
             raise ApiError(413, "file_too_large", f"Each file must be at most {settings.max_upload_mb} MB.")
-        if used + len(data) > quota_bytes:
-            raise ApiError(413, "storage_quota", "Storage quota exceeded. Delete some images first.")
         try:
             meta = inspect_image(data, settings.max_pixels)
         except InvalidImage as exc:
             raise ApiError(422, exc.code, exc.message)
 
         rel_path, digest = save_file(user["id"], data)
-        used += len(data)
         display_name = _display_name(f.filename or "image")
         image_id = uuid.uuid4().hex
         # Store the EXIF-oriented dimensions so records match what the user sees
@@ -73,17 +69,29 @@ def upload_images(
         with PILImage.open(io.BytesIO(data)) as im:
             oriented = ImageOps.exif_transpose(im)
             ow, oh = oriented.size
-        with db() as conn:
-            conn.execute(
-                """INSERT INTO images (id, user_id, kind, display_name, rel_path, sha256,
-                   size_bytes, width, height, format, had_alpha, has_icc, created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (
-                    image_id, user["id"], "original", display_name, rel_path, digest,
-                    len(data), ow, oh, meta.format,
-                    int(meta.had_alpha), int(meta.has_icc), utcnow(),
-                ),
-            )
+        # Quota check and insert share one transaction so concurrent uploads
+        # cannot both pass the check against a stale baseline (SQLite serializes writers).
+        try:
+            with db() as conn:
+                used = conn.execute(
+                    "SELECT COALESCE(SUM(size_bytes),0) AS b FROM images WHERE user_id=?",
+                    (user["id"],),
+                ).fetchone()["b"]
+                if used + len(data) > quota_bytes:
+                    raise ApiError(413, "storage_quota", "Storage quota exceeded. Delete some images first.")
+                conn.execute(
+                    """INSERT INTO images (id, user_id, kind, display_name, rel_path, sha256,
+                       size_bytes, width, height, format, had_alpha, has_icc, created_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        image_id, user["id"], "original", display_name, rel_path, digest,
+                        len(data), ow, oh, meta.format,
+                        int(meta.had_alpha), int(meta.has_icc), utcnow(),
+                    ),
+                )
+        except ApiError:
+            delete_file(rel_path)
+            raise
         log_event("image_uploaded", image_id=image_id, format=meta.format, pixels=meta.width * meta.height)
         created.append({"id": image_id, "display_name": display_name, "width": meta.width,
                         "height": meta.height, "format": meta.format, "size_bytes": len(data)})
@@ -157,8 +165,18 @@ def image_content(image_id: str, user: dict = Depends(get_current_user)):
 @router.get("/{image_id}")
 def image_detail(image_id: str, user: dict = Depends(get_current_user)):
     img = _get_image_for_user(image_id, user)
-    img["protected"] = _protected_for(img["id"])
-    return img
+    # Whitelist fields: no storage paths, hashes, or user ids in API responses.
+    return {
+        "id": img["id"],
+        "kind": img["kind"],
+        "display_name": img["display_name"],
+        "width": img["width"],
+        "height": img["height"],
+        "format": img["format"],
+        "size_bytes": img["size_bytes"],
+        "created_at": img["created_at"],
+        "protected": _protected_for(img["id"]),
+    }
 
 
 def _protected_for(original_id: str) -> dict | None:
@@ -186,7 +204,13 @@ def delete_image(image_id: str, request: Request, user: dict = Depends(get_curre
                 (img["id"], img["id"]),
             ).fetchall()
         ]
-        conn.execute("DELETE FROM images WHERE id=?", (img["id"],))  # cascades to jobs
+        # Delete original AND protected output rows (jobs.output_image_id is
+        # ON DELETE SET NULL, so the output row must be removed explicitly).
+        conn.execute(
+            "DELETE FROM images WHERE id=? OR id IN (SELECT output_image_id FROM jobs WHERE image_id=?)",
+            (img["id"], img["id"]),
+        )
+        conn.execute("DELETE FROM jobs WHERE image_id=?", (img["id"],))
     for rel in rel_paths:
         delete_file(rel)
     log_event("image_deleted", image_id=img["id"])
