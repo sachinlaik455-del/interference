@@ -2,10 +2,11 @@
 
 Reference: MadryLab/photoguard, notebooks/demo_simple_attack_img2img.ipynb (MIT,
 commit 686bea7). The reference minimizes the L2 norm of the VAE-encoder latent mean
-under an L-inf pixel bound with sign-PGD; that is the general target-embedding attack
-with target t = 0. We keep the exact objective, step decay, projection, and fp16
-autocast, and add: a general target-embedding form, cancellation checkpoints, real
-progress reporting, and perturbation upscaling back to full image resolution.
+under an L-inf pixel bound with sign-PGD; that is the paper's target-embedding attack
+with target t = 0. We implement the general form ||Enc(x') - t|| with t defaulting
+to zero (matching the reference demo exactly), keep the step decay, projection, and
+fp16 autocast, and add: cancellation checkpoints, real progress reporting, and
+perturbation upscaling back to full image resolution.
 
 Deltas from the reference are documented in docs/protection-method.md.
 """
@@ -44,14 +45,16 @@ def protect_image(
     config,
     seed: int,
     device: str = "cuda",
+    target: torch.Tensor | None = None,
     cancel_check=None,
     progress_cb=None,
 ) -> tuple[Image.Image, dict]:
     """Optimize an L-inf-bounded perturbation against the VAE encoder.
 
-    image: full-resolution RGB PIL image. Returns (protected RGB PIL image, stats).
-    Dimensions are preserved exactly; the perturbation is optimized at `attack_res`
-    and upsampled (bicubic + re-projection keeps the L-inf bound).
+    image: full-resolution RGB PIL image. target: optional latent embedding
+    (defaults to zeros, the reference demo's setting). Returns (protected RGB PIL
+    image, stats). Dimensions are preserved exactly; the perturbation is optimized
+    at `attack_res` and upsampled (bicubic + re-projection keeps the L-inf bound).
     """
     started = time.monotonic()
     dev = torch.device(device)
@@ -67,9 +70,11 @@ def protect_image(
     vae_dtype = next(vae.parameters()).dtype
     x_in = x.to(vae_dtype)
 
+    # The optimizer state runs in fp32 like the reference (half input + fp32 noise
+    # promotes there); the encoder input stays in the VAE's dtype under autocast.
     g = torch.Generator(device=dev)
     g.manual_seed(int(seed))
-    x_adv = x_in.clone().detach() + (torch.rand(x_in.shape, generator=g, device=dev, dtype=vae_dtype) * 2 * eps - eps)
+    x_adv = x.float() + (torch.rand(x.shape, generator=g, device=dev) * 2 * eps - eps)
 
     final_loss = float("nan")
     with torch.autocast(dev.type, enabled=dev.type == "cuda"):
@@ -80,13 +85,14 @@ def protect_image(
             actual_step_size = step_size - (step_size - step_size / 100) / iters * i
 
             x_adv.requires_grad_(True)
-            latent = vae.encode(x_adv).latent_dist.mean
-            loss = latent.norm()
+            latent = vae.encode(x_adv.to(vae_dtype)).latent_dist.mean
+            diff = latent if target is None else latent - target
+            loss = diff.norm()
             if not torch.isfinite(loss):
                 raise EngineError("Attack optimization diverged (non-finite loss).")
             grad, = torch.autograd.grad(loss, [x_adv])
             x_adv = x_adv - grad.detach().sign() * actual_step_size
-            x_adv = torch.minimum(torch.maximum(x_adv, x_in - eps), x_in + eps)
+            x_adv = torch.minimum(torch.maximum(x_adv, x - eps), x + eps)
             x_adv = torch.clamp(x_adv, -1.0, 1.0)
             x_adv.grad = None
             final_loss = float(loss.detach().float())
@@ -94,8 +100,11 @@ def protect_image(
             if progress_cb is not None and (i % check_every == 0 or i == iters - 1):
                 progress_cb((i + 1) / iters)
 
+    if not torch.isfinite(x_adv).all():
+        raise EngineError("Attack optimization produced non-finite pixels.")
+
     # Perturbation in [-1,1] space, upsampled to full resolution, re-projected to the bound.
-    delta = (x_adv.detach() - x_in).float()
+    delta = (x_adv.detach() - x.float())
     if delta.shape[-1] != image.width or delta.shape[-2] != image.height:
         delta = F.interpolate(delta, size=(image.height, image.width), mode="bicubic", align_corners=False)
     delta = torch.clamp(delta, -eps, eps)

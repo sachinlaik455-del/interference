@@ -156,7 +156,9 @@ def main() -> None:
         if not rs:
             continue
         summary["profiles"][profile] = {
-            "mean_psnr": round(statistics.fmean(r["quality_metrics"]["psnr"] for r in rs), 2),
+            "mean_psnr": round(
+                statistics.fmean(r["quality_metrics"]["psnr"] for r in rs if r["quality_metrics"]["psnr"] is not None), 2
+            ),
             "mean_ssim": round(statistics.fmean(r["quality_metrics"]["ssim"] for r in rs), 4),
             "mean_edit_divergence_lpips": round(
                 statistics.fmean(r["edit_divergence_lpips_untransformed"] for r in rs), 4

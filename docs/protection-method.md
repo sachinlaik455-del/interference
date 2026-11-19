@@ -8,7 +8,7 @@ makes a Stable Diffusion encoder map the protected image to a degenerate latent,
 img2img/inpainting pipelines produce degraded or nonsensical output.
 
 **Objective.** Given input image `x` in `[-1,1]^{3×H×W}` and target embedding `t` (default zero,
-the reference demo's setting), find `x'` minimizing
+the reference demo's setting; the general form is implemented), find `x'` minimizing
 
 ```
 L(x') = ‖ Enc(x') − t ‖₂        Enc = Stable Diffusion VAE encoder (latent distribution mean)
@@ -52,7 +52,9 @@ it. No algorithmic step was weakened or replaced.
    the perturbation being sold). These steps are disclosed in the report.
 4. **Determinism.** The initial perturbation is drawn from a seeded per-device torch generator;
    the objective uses `latent_dist.mean` (deterministic, no sampling noise). Same seed +
-   software + hardware ⇒ bit-identical output (covered by a GPU test).
+   software + hardware gives reproducible output on the same deployment (covered by a GPU
+   test that asserts byte equality); the guarantee is contingent on cuDNN determinism for the
+   chosen hardware and library versions and is not a cross-hardware promise.
 5. **Operational safeguards.** Cancellation checkpoints every 20 iterations, real progress
    callbacks, non-finite-loss guard, VRAM cache cleanup.
 6. **Profiles.** Balanced (250 iters), Strong (reference, 1000 iters), Research (ε = 0.10,

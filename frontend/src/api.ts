@@ -80,7 +80,7 @@ export interface Job {
 }
 
 export interface QualityMetrics {
-  psnr: number;
+  psnr: number | null;
   ssim: number;
   lpips: number | null;
   max_delta_8bit: number;

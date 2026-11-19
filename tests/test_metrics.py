@@ -7,7 +7,7 @@ from interference.engine.metrics import compute_quality_metrics, psnr
 def test_identical_images():
     a = np.full((32, 32, 3), 100, dtype=np.uint8)
     m = compute_quality_metrics(a, a, lpips_fn=None)
-    assert m["psnr"] == float("inf")
+    assert m["psnr"] is None  # identical images: infinite PSNR is not JSON-representable
     assert m["ssim"] == 1.0
     assert m["max_delta_8bit"] == 0
     assert m["changed_pixel_ratio"] == 0.0

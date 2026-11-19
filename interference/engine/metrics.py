@@ -9,10 +9,11 @@ def _to_u1(t: np.ndarray) -> torch.Tensor:
     return x.permute(2, 0, 1).unsqueeze(0)
 
 
-def psnr(original: np.ndarray, protected: np.ndarray) -> float:
+def psnr(original: np.ndarray, protected: np.ndarray) -> float | None:
+    """Returns None for identical images (mathematically infinite; JSON has no Infinity)."""
     mse = np.mean((original.astype(np.float64) - protected.astype(np.float64)) ** 2) / (255.0**2)
     if mse == 0:
-        return float("inf")
+        return None
     return round(10.0 * float(np.log10(1.0 / mse)), 2)
 
 

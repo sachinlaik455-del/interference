@@ -1,5 +1,6 @@
 """Image upload, retrieval, and deletion. All ownership checks are server-side."""
 import hashlib
+import io
 import uuid
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
@@ -65,6 +66,13 @@ def upload_images(
         used += len(data)
         display_name = _display_name(f.filename or "image")
         image_id = uuid.uuid4().hex
+        # Store the EXIF-oriented dimensions so records match what the user sees
+        # (browsers orient JPEGs automatically) and what the engine will produce.
+        from PIL import Image as PILImage, ImageOps
+
+        with PILImage.open(io.BytesIO(data)) as im:
+            oriented = ImageOps.exif_transpose(im)
+            ow, oh = oriented.size
         with db() as conn:
             conn.execute(
                 """INSERT INTO images (id, user_id, kind, display_name, rel_path, sha256,
@@ -72,7 +80,7 @@ def upload_images(
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     image_id, user["id"], "original", display_name, rel_path, digest,
-                    len(data), meta.width, meta.height, meta.format,
+                    len(data), ow, oh, meta.format,
                     int(meta.had_alpha), int(meta.has_icc), utcnow(),
                 ),
             )

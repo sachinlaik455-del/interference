@@ -169,7 +169,7 @@ function MetricsPanel({ metrics, job }: { metrics: QualityMetrics; job: Job }) {
       <div className="metrics-grid">
         <div className="metric">
           <div className="label">PSNR</div>
-          <div className="value tabular">{metrics.psnr.toFixed(1)} dB</div>
+          <div className="value tabular">{metrics.psnr === null ? "identical" : `${metrics.psnr.toFixed(1)} dB`}</div>
           <div className="what">Higher = closer to the original.</div>
         </div>
         <div className="metric">
