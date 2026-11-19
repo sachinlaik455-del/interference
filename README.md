@@ -1,0 +1,83 @@
+# Interference
+
+An image-protection web platform. Interference applies a bounded, imperceptible adversarial
+perturbation to photographs to raise the difficulty of unauthorized AI editing — a production
+reimplementation of the **PhotoGuard** encoder-attack method (Salman et al., arXiv:2302.06588,
+MIT-licensed reference code by MadryLab).
+
+**What it does not do:** it does not make images impossible to edit, does not stop every model,
+and does not survive all transformations. See `docs/evaluation.md` for measured results including
+documented failure modes, and `docs/protection-method.md` for exactly what was reimplemented and
+what was changed.
+
+## Status: research preview
+
+- Working end-to-end: register → upload → protect (real GPU optimization) → inspect/compare at
+  full resolution → quality report → download → delete.
+- Free plan: 30 jobs/month, 500 MB storage, 30-day retention (server-enforced).
+- Paid plans are planned, not implemented.
+
+## Requirements
+
+- Python 3.12+ (tested on 3.14), CUDA GPU recommended (tested on 6 GB RTX 3050; the encoder
+  attack also runs on CPU but is slow)
+- Node 20+ for the frontend build (prebuilt `frontend/dist` is committed for deployment)
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt      # Windows; CUDA 12.6 wheels for torch
+npm --prefix frontend install
+npm --prefix frontend run build                    # outputs frontend/dist, served by the API
+```
+
+On Linux/macOS use the usual venv paths. Without a CUDA GPU, install plain `torch` from PyPI;
+the engine falls back to CPU/MPS automatically.
+
+## Run
+
+```bash
+# Development: API server + GPU worker in one console
+.venv/Scripts/python run.py
+
+# Production: two processes
+.venv/Scripts/python -m uvicorn interference.server.app:create_app --factory --host 127.0.0.1 --port 8734
+.venv/Scripts/python -m interference.worker.main
+```
+
+Open http://127.0.0.1:8734. The first protection job downloads the Stable Diffusion 1.5 model
+(~2.5 GB, fp16, community re-host of the PhotoGuard reference checkpoint) into the local
+Hugging Face cache.
+
+## Tests
+
+```bash
+.venv/Scripts/python -m pytest tests -x -q                        # unit + integration (no GPU)
+.venv/Scripts/python -m pytest tests/test_engine_gpu.py -m gpu    # real engine on GPU
+```
+
+## Configuration
+
+All limits are environment variables (see `interference/server/config.py`): upload size, pixel
+count, batch size, job timeout, monthly quota, retention days, rate limits, bind host/port,
+secure-cookie flag, and the SD model id. Secrets live in `data/secret_key` (auto-generated) or
+`INTERFERENCE_SECRET_KEY`.
+
+## Layout
+
+- `interference/engine/` — protection engine (no web dependencies): PhotoGuard-method attacks,
+  image intake, profiles, metrics
+- `interference/server/` — FastAPI app: auth, uploads, jobs, reports, limits
+- `interference/worker/` — queue worker: validation, processing, evaluation stages, stale-job
+  recovery, retention cleanup
+- `interference/evaluation/` — robustness/edit-divergence evaluation harness
+- `frontend/` — React SPA (comparison viewer with synchronized zoom, slider, delta loupe)
+- `docs/` — architecture, protection method, evaluation, security & privacy, deployment
+
+## License and attribution
+
+This project reimplements the method from PhotoGuard (MadryLab, MIT). The reimplementation is
+independent engineering; no code was copied from the research repository. Model weights:
+`stabilityai/stable-diffusion-2-1-base`, CreativeML Open RAIL++-M license. Research findings
+about the limits of perturbation-based protection are cited in the docs.

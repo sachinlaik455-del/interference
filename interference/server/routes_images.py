@@ -1,0 +1,185 @@
+"""Image upload, retrieval, and deletion. All ownership checks are server-side."""
+import hashlib
+import uuid
+
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi.responses import FileResponse
+
+from .auth import check_csrf, get_current_user, require_same_user
+from .config import settings
+from .db import db, utcnow
+from ..engine import InvalidImage, inspect_image
+from .errors import ApiError, log_event
+from .ratelimit import enforce
+from .storage import delete_file, resolve_path, save_file, user_storage_bytes
+
+router = APIRouter(prefix="/api/images", tags=["images"])
+
+_CONTENT_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+_SAFE_EXT = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+
+def _get_image_for_user(image_id: str, user: dict) -> dict:
+    with db() as conn:
+        row = conn.execute("SELECT * FROM images WHERE id=?", (image_id,)).fetchone()
+    if row is None:
+        raise ApiError(404, "not_found", "Image not found.")
+    require_same_user(user, row["user_id"])
+    return dict(row)
+
+
+def _display_name(name: str) -> str:
+    """Strip any path/extension trickery; keep a short, safe display name."""
+    base = name.replace("\\", "/").split("/")[-1]
+    base = "".join(ch for ch in base if ch.isalnum() or ch in " ._-()[]").strip()
+    return (base[:120] or "image")
+
+
+@router.post("", status_code=201)
+def upload_images(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    user: dict = Depends(get_current_user),
+):
+    check_csrf(request)
+    enforce(request, "upload", settings.rate_upload, by_user=user["id"])
+    if not files or len(files) > settings.max_batch_files:
+        raise ApiError(422, "batch_limit", f"Upload between 1 and {settings.max_batch_files} files.")
+
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    quota_bytes = settings.free_storage_mb * 1024 * 1024
+    used = user_storage_bytes(user["id"])
+    created = []
+    for f in files:
+        data = f.file.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise ApiError(413, "file_too_large", f"Each file must be at most {settings.max_upload_mb} MB.")
+        if used + len(data) > quota_bytes:
+            raise ApiError(413, "storage_quota", "Storage quota exceeded. Delete some images first.")
+        try:
+            meta = inspect_image(data, settings.max_pixels)
+        except InvalidImage as exc:
+            raise ApiError(422, exc.code, exc.message)
+
+        rel_path, digest = save_file(user["id"], data)
+        used += len(data)
+        display_name = _display_name(f.filename or "image")
+        image_id = uuid.uuid4().hex
+        with db() as conn:
+            conn.execute(
+                """INSERT INTO images (id, user_id, kind, display_name, rel_path, sha256,
+                   size_bytes, width, height, format, had_alpha, has_icc, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    image_id, user["id"], "original", display_name, rel_path, digest,
+                    len(data), meta.width, meta.height, meta.format,
+                    int(meta.had_alpha), int(meta.has_icc), utcnow(),
+                ),
+            )
+        log_event("image_uploaded", image_id=image_id, format=meta.format, pixels=meta.width * meta.height)
+        created.append({"id": image_id, "display_name": display_name, "width": meta.width,
+                        "height": meta.height, "format": meta.format, "size_bytes": len(data)})
+    return {"images": created}
+
+
+@router.get("")
+def list_images(
+    user: dict = Depends(get_current_user),
+    q: str = "",
+    status: str = "",
+    sort: str = "newest",
+    limit: int = 20,
+    offset: int = 0,
+):
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+    where = "i.user_id=?"
+    params: list = [user["id"]]
+    if q:
+        where += " AND i.display_name LIKE ?"
+        params.append(f"%{q[:100]}%")
+    if status:
+        where += " AND j.status=?"
+        params.append(status)
+    order = "i.created_at DESC" if sort != "oldest" else "i.created_at ASC"
+    with db() as conn:
+        rows = conn.execute(
+            f"""SELECT i.*, j.status AS job_status, j.id AS job_id,
+                       COUNT(*) OVER () AS total
+                FROM images i
+                LEFT JOIN jobs j ON j.id = (
+                    SELECT id FROM jobs WHERE image_id = i.id
+                    ORDER BY created_at DESC LIMIT 1)
+                WHERE {where} ORDER BY {order} LIMIT ? OFFSET ?""",
+            (*params, limit, offset),
+        ).fetchall()
+    total = rows[0]["total"] if rows else 0
+    return {
+        "total": total,
+        "images": [
+            {
+                "id": r["id"],
+                "display_name": r["display_name"],
+                "width": r["width"],
+                "height": r["height"],
+                "format": r["format"],
+                "size_bytes": r["size_bytes"],
+                "created_at": r["created_at"],
+                "job_id": r["job_id"],
+                "job_status": r["job_status"],
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/{image_id}/content")
+def image_content(image_id: str, user: dict = Depends(get_current_user)):
+    img = _get_image_for_user(image_id, user)
+    path = resolve_path(img["rel_path"])
+    if not path.exists():
+        raise ApiError(404, "file_missing", "Stored file is missing.")
+    return FileResponse(
+        path,
+        media_type=_CONTENT_TYPES.get(img["format"], "application/octet-stream"),
+        filename=f"{img['display_name']}.{_SAFE_EXT.get(img['format'], 'bin')}",
+    )
+
+
+@router.get("/{image_id}")
+def image_detail(image_id: str, user: dict = Depends(get_current_user)):
+    img = _get_image_for_user(image_id, user)
+    img["protected"] = _protected_for(img["id"])
+    return img
+
+
+def _protected_for(original_id: str) -> dict | None:
+    with db() as conn:
+        row = conn.execute(
+            """SELECT o.*, j.id AS job_id FROM jobs j
+               JOIN images o ON o.id = j.output_image_id
+               WHERE j.image_id=? AND j.status='completed'
+               ORDER BY j.finished_at DESC LIMIT 1""",
+            (original_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+@router.delete("/{image_id}")
+def delete_image(image_id: str, request: Request, user: dict = Depends(get_current_user)):
+    check_csrf(request)
+    img = _get_image_for_user(image_id, user)
+    with db() as conn:
+        rel_paths = [
+            r["rel_path"]
+            for r in conn.execute(
+                """SELECT rel_path FROM images WHERE id=?
+                   OR id IN (SELECT output_image_id FROM jobs WHERE image_id=?)""",
+                (img["id"], img["id"]),
+            ).fetchall()
+        ]
+        conn.execute("DELETE FROM images WHERE id=?", (img["id"],))  # cascades to jobs
+    for rel in rel_paths:
+        delete_file(rel)
+    log_event("image_deleted", image_id=img["id"])
+    return {"ok": True}

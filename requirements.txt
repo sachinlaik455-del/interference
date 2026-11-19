@@ -1,0 +1,19 @@
+# Python 3.12+ required. Torch is installed from the CUDA index (see README);
+# the default PyPI torch wheel is CPU-only on Windows.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch>=2.6
+torchvision
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pillow>=10.4
+numpy
+diffusers>=0.31
+transformers>=4.44
+accelerate>=0.34
+safetensors
+torchmetrics[image]>=1.4
+lpips
+pytest>=8
+httpx>=0.27
+ruff
