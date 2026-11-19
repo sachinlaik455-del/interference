@@ -5,6 +5,7 @@ export interface User {
   id: string;
   email: string;
   plan: string;
+  is_guest: boolean;
   created_at?: string;
 }
 
@@ -25,7 +26,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       setUser(await api.get<User>("/api/auth/me"));
     } catch {
-      setUser(null);
+      // No session yet: protection works without an account, so start a guest
+      // identity automatically. Signing in or registering upgrades it later.
+      try {
+        const guest = await api.post<User>("/api/auth/guest");
+        setUser({ ...guest, email: "guest", is_guest: true });
+      } catch {
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -33,7 +41,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await api.post("/api/auth/logout");
-    setUser(null);
+    // Return to a fresh guest identity instead of a locked-out state.
+    try {
+      const guest = await api.post<User>("/api/auth/guest");
+      setUser({ ...guest, email: "guest", is_guest: true });
+    } catch {
+      setUser(null);
+    }
   }, []);
 
   useEffect(() => {

@@ -94,7 +94,7 @@ def _session_user(request: Request):
         return None
     with db() as conn:
         row = conn.execute(
-            """SELECT u.id, u.email, u.plan, u.created_at, s.expires_at FROM sessions s
+            """SELECT u.id, u.email, u.plan, u.is_guest, u.created_at, s.expires_at FROM sessions s
                JOIN users u ON u.id = s.user_id WHERE s.token_hash=?""",
             (hashlib.sha256(token.encode()).hexdigest(),),
         ).fetchone()
@@ -103,7 +103,13 @@ def _session_user(request: Request):
     if row["expires_at"] < utcnow():
         destroy_session(signed)
         return None
-    return {"id": row["id"], "email": row["email"], "plan": row["plan"], "created_at": row["created_at"]}
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "plan": row["plan"],
+        "is_guest": bool(row["is_guest"]),
+        "created_at": row["created_at"],
+    }
 
 
 def get_current_user(request: Request) -> dict:

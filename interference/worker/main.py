@@ -75,13 +75,16 @@ def _enforce_timeouts() -> None:
 
 
 def _purge_expired_files() -> None:
-    """Retention: originals, outputs, and job records past the window are removed."""
-    cutoff = (
-        datetime.now(UTC) - timedelta(days=settings.retention_days)
-    ).isoformat(timespec="seconds")
+    """Retention: accounts purge after retention_days; guest workspaces after 24h."""
+    now = datetime.now(UTC)
+    account_cutoff = (now - timedelta(days=settings.retention_days)).isoformat(timespec="seconds")
+    guest_cutoff = (now - timedelta(hours=settings.guest_retention_hours)).isoformat(timespec="seconds")
     with db() as conn:
         expired = conn.execute(
-            "SELECT id, rel_path FROM images WHERE created_at < ? AND kind='original'", (cutoff,)
+            """SELECT i.id, i.rel_path FROM images i JOIN users u ON u.id = i.user_id
+               WHERE i.kind='original' AND i.created_at < (
+                 CASE WHEN u.is_guest=1 THEN ? ELSE ? END)""",
+            (guest_cutoff, account_cutoff),
         ).fetchall()
         for r in expired:
             rels = [
@@ -101,6 +104,20 @@ def _purge_expired_files() -> None:
             for rel in rels:
                 delete_file(rel)
             log_event("retention_purged", image_id=r["id"])
+
+        # Expired guest identities: cascades remove their sessions, images, and jobs.
+        stale_guests = conn.execute(
+            "SELECT id FROM users WHERE is_guest=1 AND created_at < ?", (guest_cutoff,)
+        ).fetchall()
+        for g in stale_guests:
+            rels = [
+                x["rel_path"]
+                for x in conn.execute("SELECT rel_path FROM images WHERE user_id=?", (g["id"],)).fetchall()
+            ]
+            conn.execute("DELETE FROM users WHERE id=?", (g["id"],))
+            for rel in rels:
+                delete_file(rel)
+            log_event("guest_purged", user_id=g["id"])
 
 
 def main() -> None:

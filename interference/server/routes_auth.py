@@ -16,6 +16,7 @@ from .auth import (
     set_session_cookie,
     verify_password,
 )
+from .config import settings
 from .db import db, utcnow
 from .errors import ApiError, log_event
 from .ratelimit import enforce
@@ -65,13 +66,56 @@ def register(body: Credentials, request: Request, response: Response):
             raise ApiError(409, "email_taken", "An account with this email already exists.")
         user_id = uuid.uuid4().hex
         conn.execute(
-            "INSERT INTO users (id, email, password_hash, plan, created_at) VALUES (?,?,?,?,?)",
-            (user_id, email, hash_password(password), "free", utcnow()),
+            "INSERT INTO users (id, email, password_hash, plan, is_guest, created_at) VALUES (?,?,?,?,?,?)",
+            (user_id, email, hash_password(password), "free", 0, utcnow()),
         )
+        # A visitor who registered from a guest workspace keeps their images and jobs.
+        guest = _current_guest_row(request)
+        if guest is not None:
+            guest_id = guest["id"]
+            conn.execute("UPDATE images SET user_id=? WHERE user_id=?", (user_id, guest_id))
+            conn.execute("UPDATE jobs SET user_id=? WHERE user_id=?", (user_id, guest_id))
+            conn.execute("DELETE FROM users WHERE id=?", (guest_id,))
     signed = create_session(user_id)
     set_session_cookie(response, signed)
     log_event("user_registered", user_id=user_id)
-    return {"id": user_id, "email": email, "plan": "free"}
+    return {"id": user_id, "email": email, "plan": "free", "is_guest": False}
+
+
+def _current_guest_row(request: Request):
+    """Resolve the signed session cookie to a guest user row, if any."""
+    import hashlib
+
+    from .auth import _unsigned_token
+
+    signed = request.cookies.get(SESSION_COOKIE)
+    if not signed:
+        return None
+    token = _unsigned_token(signed)
+    if not token:
+        return None
+    with db() as conn:
+        return conn.execute(
+            """SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+               WHERE s.token_hash=? AND u.is_guest=1""",
+            (hashlib.sha256(token.encode()).hexdigest(),),
+        ).fetchone()
+
+
+@router.post("/guest", status_code=201)
+def create_guest(request: Request, response: Response):
+    """Anonymous protection: an identity cookie without any account."""
+    enforce(request, "guest_create", settings.rate_guest_create)
+    with db() as conn:
+        user_id = uuid.uuid4().hex
+        conn.execute(
+            "INSERT INTO users (id, email, password_hash, plan, is_guest, created_at) VALUES (?,?,?,?,?,?)",
+            (user_id, f"guest-{user_id[:12]}@local.invalid", "-", "guest", 1, utcnow()),
+        )
+    signed = create_session(user_id)
+    set_session_cookie(response, signed)
+    log_event("guest_created", user_id=user_id)
+    return {"id": user_id, "plan": "guest", "is_guest": True}
 
 
 @router.post("/login")

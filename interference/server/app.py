@@ -14,13 +14,14 @@ from .errors import install_error_handlers
 from .routes_auth import router as auth_router
 from .routes_images import router as images_router
 from .routes_jobs import router as jobs_router
+from .routes_public import router as public_router
 from .storage import init_storage
 
 
 def create_app() -> FastAPI:
     init_db()
     init_storage()
-    app = FastAPI(title="Interference API", version="0.1.0", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Image Card API", version="0.2.0", docs_url=None, redoc_url=None)
 
     # CORS is narrow by default: the SPA is same-origin, so no browser cross-origin
     # access is needed. Set INTERFERENCE_ALLOWED_ORIGINS only for separate origins.
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(images_router)
     app.include_router(jobs_router)
+    app.include_router(public_router)
 
     @app.get("/api/health")
     def health():

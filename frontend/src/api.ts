@@ -64,6 +64,7 @@ export interface Job {
   status: "queued" | "validating" | "processing" | "evaluating" | "completed" | "failed" | "cancelling" | "cancelled";
   stage: string;
   progress: number;
+  queue_position?: number;
   profile: string;
   method: string;
   seed: number | null;
@@ -111,6 +112,20 @@ export interface ProfilesConfig {
   methods: Record<string, { available: boolean; description: string }>;
   limits: { max_upload_mb: number; max_pixels: number; max_batch_files: number; monthly_jobs: number; formats: string[] };
   retention_days: number;
+}
+
+export interface PublicConfig {
+  product: string;
+  profiles: ProfilesConfig["profiles"];
+  limits: {
+    max_upload_mb: number;
+    max_pixels: number;
+    max_batch_files: number;
+    guest_max_files: number;
+    formats: string[];
+  };
+  guest: { retention_hours: number; uploads_per_day: number };
+  account_retention_days: number;
 }
 
 export interface Stats {

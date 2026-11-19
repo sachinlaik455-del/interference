@@ -35,6 +35,12 @@ def _display_name(name: str) -> str:
     return (base[:120] or "image")
 
 
+def _day_ago() -> str:
+    from datetime import UTC, datetime, timedelta
+
+    return (datetime.now(UTC) - timedelta(hours=24)).isoformat(timespec="seconds")
+
+
 @router.post("", status_code=201)
 def upload_images(
     request: Request,
@@ -43,11 +49,12 @@ def upload_images(
 ):
     check_csrf(request)
     enforce(request, "upload", settings.rate_upload, by_user=user["id"])
-    if not files or len(files) > settings.max_batch_files:
-        raise ApiError(422, "batch_limit", f"Upload between 1 and {settings.max_batch_files} files.")
+    batch_cap = settings.guest_max_files if user["is_guest"] else settings.max_batch_files
+    if not files or len(files) > batch_cap:
+        raise ApiError(422, "batch_limit", f"Upload between 1 and {batch_cap} files.")
 
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    quota_bytes = settings.free_storage_mb * 1024 * 1024
+    quota_bytes = (settings.guest_storage_mb if user["is_guest"] else settings.free_storage_mb) * 1024 * 1024
     created = []
     for f in files:
         data = f.file.read(max_bytes + 1)
@@ -73,6 +80,17 @@ def upload_images(
         # cannot both pass the check against a stale baseline (SQLite serializes writers).
         try:
             with db() as conn:
+                if user["is_guest"]:
+                    recent = conn.execute(
+                        "SELECT COUNT(*) AS n FROM images WHERE user_id=? AND created_at >= ?",
+                        (user["id"], _day_ago()),
+                    ).fetchone()["n"]
+                    if recent + len(files) > settings.guest_uploads_per_day:
+                        raise ApiError(
+                            429, "guest_daily_limit",
+                            f"Guest limit: {settings.guest_uploads_per_day} images per day. "
+                            "Create a free account for a larger allowance.",
+                        )
                 used = conn.execute(
                     "SELECT COALESCE(SUM(size_bytes),0) AS b FROM images WHERE user_id=?",
                     (user["id"],),
@@ -109,7 +127,7 @@ def list_images(
 ):
     limit = max(1, min(limit, 100))
     offset = max(0, offset)
-    where = "i.user_id=?"
+    where = "i.user_id=? AND i.kind='original'"
     params: list = [user["id"]]
     if q:
         where += " AND i.display_name LIKE ?"

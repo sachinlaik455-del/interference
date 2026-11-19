@@ -1,6 +1,12 @@
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ProfilesConfig } from "../api";
+import { api } from "../api";
+
+// Structural subset satisfied by both /api/config and /api/public-config.
+export interface UploadConfig {
+  profiles: Array<{ name: string; label: string; description: string }>;
+  limits: { max_upload_mb: number; max_batch_files: number; formats: string[] };
+}
 
 interface Item {
   file: File;
@@ -16,6 +22,14 @@ const SIGNATURES: Array<[string, (b: Uint8Array) => boolean]> = [
   ["WEBP", (b) => b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50],
 ];
 
+// Honest expectations measured on the current deployment's GPU; larger images take a
+// little longer (the perturbation is computed at a fixed working resolution).
+const TIME_HINTS: Record<string, string> = {
+  balanced: "Typically about 3-5 minutes per image on current hardware.",
+  strong: "The reference configuration — about 4x longer than Balanced.",
+  research: "Experimental, strongest bound — expect the longest wait.",
+};
+
 async function detectType(file: File): Promise<string | null> {
   const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   for (const [name, test] of SIGNATURES) {
@@ -24,7 +38,7 @@ async function detectType(file: File): Promise<string | null> {
   return null;
 }
 
-export default function UploadBox({ config }: { config: ProfilesConfig | null }) {
+export default function UploadBox({ config }: { config: UploadConfig | null }) {
   const [items, setItems] = useState<Item[]>([]);
   const [drag, setDrag] = useState(false);
   const [profile, setProfile] = useState("balanced");
@@ -152,10 +166,11 @@ export default function UploadBox({ config }: { config: ProfilesConfig | null })
               {config.profiles.find((p) => p.name === profile)?.description}
             </span>
           )}
+          <span className="hint">{TIME_HINTS[profile] || ""}</span>
         </div>
         <span style={{ flex: 1 }} />
-        <button className="btn btn-primary" onClick={start} disabled={!items.some((i) => i.state === "pending")}>
-          Protect {items.filter((i) => i.state === "pending").length > 0 ? `(${items.filter((i) => i.state === "pending").length})` : ""}
+        <button className="btn btn-primary btn-protect" onClick={start} disabled={!items.some((i) => i.state === "pending")}>
+          Protect Image
         </button>
       </div>
     </div>

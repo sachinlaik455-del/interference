@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from .config import settings
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   plan TEXT NOT NULL DEFAULT 'free',
+  is_guest INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
@@ -71,7 +72,25 @@ CREATE TABLE IF NOT EXISTS worker_status (
   vram_free_gb REAL,
   diffusion_available INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 """
+
+_MIGRATIONS = {
+    2: [
+        "ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0",
+        """CREATE TABLE IF NOT EXISTS contact_messages (
+             id TEXT PRIMARY KEY,
+             email TEXT NOT NULL,
+             message TEXT NOT NULL,
+             created_at TEXT NOT NULL
+           )""",
+    ],
+}
 
 
 def utcnow() -> str:
@@ -98,5 +117,10 @@ def init_db() -> None:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with db() as conn:
         conn.execute("PRAGMA journal_mode=WAL")
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if 0 < version < SCHEMA_VERSION:
+            for v in range(version + 1, SCHEMA_VERSION + 1):
+                for stmt in _MIGRATIONS.get(v, []):
+                    conn.execute(stmt)
         conn.executescript(_SCHEMA)
         conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")

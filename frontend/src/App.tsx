@@ -1,10 +1,14 @@
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
+import Contact from "./pages/Contact";
 import Dashboard from "./pages/Dashboard";
+import Faq from "./pages/Faq";
 import History from "./pages/History";
 import Landing from "./pages/Landing";
 import { Login, Register } from "./pages/Auth";
+import Privacy from "./pages/Privacy";
 import Settings from "./pages/Settings";
+import Terms from "./pages/Terms";
 import Workspace from "./pages/Workspace";
 
 function TopBar() {
@@ -12,19 +16,24 @@ function TopBar() {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <Link to={user ? "/app" : "/"} className="wordmark">
+        <Link to="/" className="wordmark">
           <span className="mark" aria-hidden="true"></span>
-          Interference
+          Image Card
         </Link>
-        {user && (
-          <nav className="topnav" aria-label="Main">
-            <NavLink to="/app">Workspace</NavLink>
-            <NavLink to="/app/history">History</NavLink>
-            <NavLink to="/app/settings">Settings</NavLink>
-          </nav>
-        )}
+        <nav className="topnav" aria-label="Main">
+          <NavLink to="/" end>
+            Protect
+          </NavLink>
+          {user && (
+            <>
+              <NavLink to="/app/history">History</NavLink>
+              <NavLink to="/app/settings">Settings</NavLink>
+            </>
+          )}
+          <NavLink to="/faq">FAQ</NavLink>
+        </nav>
         <div className="topbar-spacer" />
-        {user ? (
+        {user && !user.is_guest ? (
           <>
             <span className="userchip">{user.email}</span>
             <button className="btn btn-ghost btn-sm" onClick={logout}>
@@ -32,16 +41,17 @@ function TopBar() {
             </button>
           </>
         ) : (
-          <>
-            <Link to="/login" className="btn btn-ghost btn-sm">
-              Sign in
-            </Link>
-            <Link to="/register" className="btn btn-primary btn-sm">
-              Create account
-            </Link>
-          </>
+          <Link to="/login" className="btn btn-ghost btn-sm">
+            Sign in
+          </Link>
         )}
       </div>
+      {user?.is_guest && (
+        <div className="guest-banner">
+          Guest mode — files are deleted automatically within 24 hours.{" "}
+          <Link to="/register">Create a free account</Link> to keep them for 30 days.
+        </div>
+      )}
     </header>
   );
 }
@@ -62,6 +72,10 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/faq" element={<Faq />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route
           path="/app"
           element={

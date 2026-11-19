@@ -67,6 +67,12 @@ def _job_payload(job: dict, include_metrics: bool = True) -> dict:
         "image": _image_summary(job["image_id"]),
         "output": _image_summary(job["output_image_id"]) if job["status"] == "completed" else None,
     }
+    if job["status"] == "queued":
+        with db() as conn:
+            out["queue_position"] = conn.execute(
+                "SELECT COUNT(*) AS n FROM jobs WHERE status='queued' AND created_at < ?",
+                (job["created_at"],),
+            ).fetchone()["n"] + 1
     if include_metrics and job["metrics_json"]:
         out["metrics"] = json.loads(job["metrics_json"])
     return out
@@ -94,14 +100,15 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
             raise ApiError(404, "not_found", "Image not found.")
         require_same_user(user, image["user_id"])
 
+        active_cap = settings.guest_active_jobs if user["is_guest"] else settings.max_active_jobs_per_user
         active = conn.execute(
             "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND status IN (?,?,?,?)",
             (user["id"], *ACTIVE_STATUSES[:4]),
         ).fetchone()["n"]
-        if active >= settings.max_active_jobs_per_user:
+        if active >= active_cap:
             raise ApiError(
                 429, "active_job_limit",
-                f"At most {settings.max_active_jobs_per_user} jobs can be queued or running at once.",
+                f"At most {active_cap} jobs can be queued or running at once.",
             )
 
         duplicate = conn.execute(
@@ -111,16 +118,30 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
         if duplicate:
             raise ApiError(409, "duplicate_job", "A job for this image and profile is already running.")
 
-        month_start = datetime.now(UTC).strftime("%Y-%m-01T00:00:00")
-        monthly = conn.execute(
-            "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
-            (user["id"], month_start),
-        ).fetchone()["n"]
-        if monthly >= settings.free_monthly_jobs:
-            raise ApiError(
-                403, "monthly_quota",
-                f"Free plan covers {settings.free_monthly_jobs} jobs per month. Quota reached.",
-            )
+        if user["is_guest"]:
+            from .routes_images import _day_ago
+
+            day_jobs = conn.execute(
+                "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
+                (user["id"], _day_ago()),
+            ).fetchone()["n"]
+            if day_jobs >= settings.guest_uploads_per_day:
+                raise ApiError(
+                    403, "guest_daily_limit",
+                    f"Guest limit: {settings.guest_uploads_per_day} protections per day. "
+                    "Create a free account for a larger allowance.",
+                )
+        else:
+            month_start = datetime.now(UTC).strftime("%Y-%m-01T00:00:00")
+            monthly = conn.execute(
+                "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
+                (user["id"], month_start),
+            ).fetchone()["n"]
+            if monthly >= settings.free_monthly_jobs:
+                raise ApiError(
+                    403, "monthly_quota",
+                    f"Free plan covers {settings.free_monthly_jobs} jobs per month. Quota reached.",
+                )
 
         conn.execute(
             """INSERT INTO jobs (id, user_id, image_id, batch_id, profile, method, seed, status,

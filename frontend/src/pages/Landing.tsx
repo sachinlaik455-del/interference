@@ -1,33 +1,44 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { api, PublicConfig } from "../api";
 import { useAuth } from "../auth";
+import UploadBox from "../components/UploadBox";
 
 export default function Landing() {
   const { user } = useAuth();
-  const primary = user ? "/app" : "/register";
-  const primaryLabel = user ? "Open workspace" : "Create account";
+  const [config, setConfig] = useState<PublicConfig | null>(null);
+
+  useEffect(() => {
+    api.get<PublicConfig>("/api/public-config").then(setConfig).catch(() => {});
+  }, []);
+
   return (
     <main>
       <section className="hero">
         <div className="container">
-          <h1>Make your photos harder to AI-edit.</h1>
+          <h1>Protect your pictures from AI editing.</h1>
           <p className="hero-sub">
-            Interference adds an invisible, research-based adversarial perturbation to your images
-            that disrupts common AI image-editing pipelines — while the image looks the same to
-            people. It raises the difficulty of unauthorized manipulation; it does not make images
-            impossible to edit.
+            Image Card adds an invisible, research-based protection layer to your photos that
+            disrupts common AI image-editing tools — the photo looks the same to people. No
+            account needed: upload, protect, download.
           </p>
-          <div className="hero-actions">
-            <Link to={primary} className="btn btn-primary">
-              {primaryLabel}
-            </Link>
-            <Link to="/login" className="btn btn-ghost">
-              Sign in
-            </Link>
-          </div>
-          <div className="hero-demo" aria-hidden="true">
-            <img src="/hero.png" alt="" width="1360" height="340" />
+          <div className="card" style={{ marginTop: "var(--s-6)" }}>
+            <UploadBox config={config} />
+            <p className="hint" style={{ marginTop: "var(--s-4)", marginBottom: 0 }}>
+              Files are processed on our own server, never sent to third-party AI services, and{" "}
+              {user?.is_guest ? "automatically deleted within 24 hours" : "deleted after 30 days"}.{" "}
+              <Link to="/privacy">Privacy</Link> · <Link to="/terms">Terms</Link>
+            </p>
           </div>
         </div>
+      </section>
+
+      <section className="hero-demo" aria-hidden="true">
+        <img src="/hero.png" alt="" width="1360" height="384" loading="lazy" />
+        <p className="meta" style={{ padding: "var(--s-3) var(--s-6)" }}>
+          Real engine output: the protected photo is visually identical; the amplified difference
+          shows the invisible protection layer.
+        </p>
       </section>
 
       <section className="section">
@@ -39,8 +50,8 @@ export default function Landing() {
               <div>
                 <h3>Upload</h3>
                 <p style={{ fontSize: "var(--size-1)", marginTop: "var(--s-1)" }}>
-                  Upload an original photo. It stays private to your account and is never sent to
-                  third-party AI services.
+                  Choose a JPEG, PNG, or WebP photo — straight from your phone or computer. The
+                  original file is never modified.
                 </p>
               </div>
             </div>
@@ -49,19 +60,19 @@ export default function Landing() {
               <div>
                 <h3>Protect</h3>
                 <p style={{ fontSize: "var(--size-1)", marginTop: "var(--s-1)" }}>
-                  Our engine computes a bounded, imperceptible pixel perturbation optimized against
-                  the image encoder of a Stable Diffusion model — the method published as
-                  PhotoGuard.
+                  Our server computes an invisible adversarial layer against the image encoder of
+                  Stable Diffusion — the method published as PhotoGuard. This takes several
+                  minutes of real computation.
                 </p>
               </div>
             </div>
             <div className="step">
               <span className="step-n">3</span>
               <div>
-                <h3>Inspect and export</h3>
+                <h3>Compare and download</h3>
                 <p style={{ fontSize: "var(--size-1)", marginTop: "var(--s-1)" }}>
-                  Compare original and protected versions at full resolution, review a quality
-                  report with real measurements, and download the protected image.
+                  Inspect the original next to the protected version at full resolution, then
+                  download the protected image and post it anywhere.
                 </p>
               </div>
             </div>
@@ -71,23 +82,57 @@ export default function Landing() {
 
       <section className="section">
         <div className="container">
-          <h2>What this is not</h2>
+          <h2>What protection does — and does not do</h2>
           <p style={{ marginTop: "var(--s-4)" }}>
-            Published research on adversarial perturbations — including work by the method's own
-            authors — documents real limits. We state them plainly:
+            Protection makes popular AI editing pipelines produce degraded or broken results from
+            your image. It is a difficulty raise, not a guarantee:
           </p>
           <ul style={{ color: "var(--text-2)", maxWidth: "68ch", paddingLeft: "var(--s-6)", marginTop: "var(--s-3)" }}>
-            <li>Edits can still happen. Protection aims to make pipeline outputs degraded or useless, not to block access.</li>
-            <li>Resizing, recompression, screenshots, blur or denoising, and noise-then-upscale purification can weaken or remove the effect.</li>
-            <li>It is tuned against specific model families. Other or future models may be unaffected.</li>
-            <li>A determined attacker who knows about the protection can apply countermeasures that reduce its effect substantially.</li>
+            <li>Edits can still happen — the goal is that common AI editors produce worse results.</li>
+            <li>Resizing, recompression, screenshots, and noise-then-upscale tools can weaken or remove the effect.</li>
+            <li>Other or future AI models may be unaffected.</li>
+            <li>A determined attacker can reduce its effect with countermeasures.</li>
           </ul>
           <p style={{ marginTop: "var(--s-4)" }}>
-            See the evaluation documentation for our measured test results, including the
-            transformations that defeat the perturbation.
+            Measured test results, including the transformations that defeat the protection, are
+            published in our <Link to="/faq">evaluation notes</Link>.
           </p>
         </div>
       </section>
+
+      {config && (
+        <section className="section">
+          <div className="container">
+            <h2>Formats and limits</h2>
+            <div className="grid-2" style={{ marginTop: "var(--s-5)" }}>
+              <div className="card">
+                <h3 style={{ fontSize: "var(--size-2)" }}>Accepted files</h3>
+                <dl className="kv" style={{ marginTop: "var(--s-3)" }}>
+                  <dt>Formats</dt>
+                  <dd>{config.limits.formats.join(", ")}</dd>
+                  <dt>Max file size</dt>
+                  <dd className="tabular">{config.limits.max_upload_mb} MB</dd>
+                  <dt>Max dimensions</dt>
+                  <dd className="tabular">about {Math.round(Math.sqrt(config.limits.max_pixels))}×{Math.round(Math.sqrt(config.limits.max_pixels))} pixels</dd>
+                  <dt>Files per upload</dt>
+                  <dd className="tabular">{config.limits.guest_max_files} without an account, {config.limits.max_batch_files} with</dd>
+                </dl>
+              </div>
+              <div className="card">
+                <h3 style={{ fontSize: "var(--size-2)" }}>Storage</h3>
+                <dl className="kv" style={{ marginTop: "var(--s-3)" }}>
+                  <dt>Without an account</dt>
+                  <dd>deleted automatically within {config.guest.retention_hours} hours</dd>
+                  <dt>With a free account</dt>
+                  <dd>deleted after {config.account_retention_days} days, or anytime by you</dd>
+                  <dt>Processing time</dt>
+                  <dd>several minutes per image, depending on profile</dd>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="section">
         <div className="container">
@@ -103,9 +148,9 @@ export default function Landing() {
               </thead>
               <tbody>
                 <tr>
-                  <td>Interference</td>
+                  <td>Image Card</td>
                   <td>Disrupting AI image-to-image editing and inpainting of personal photos</td>
-                  <td>Adversarial pixel perturbation optimized against diffusion-model encoders</td>
+                  <td>Adversarial pixel layer optimized against diffusion-model encoders</td>
                 </tr>
                 <tr>
                   <td>Glaze</td>
@@ -118,14 +163,9 @@ export default function Landing() {
                   <td>Prompt-aligned poison samples</td>
                 </tr>
                 <tr>
-                  <td>Mist</td>
-                  <td>Preventing model fine-tuning on artwork</td>
-                  <td>Diffusion-gradient perturbations</td>
-                </tr>
-                <tr>
                   <td>C2PA Content Credentials</td>
-                  <td>Provenance — recording origin and edit history</td>
-                  <td>Cryptographic signed metadata; does not alter pixels or block edits</td>
+                  <td>Provenance — recording origin and edits</td>
+                  <td>Signed metadata; does not alter pixels or block edits</td>
                 </tr>
                 <tr>
                   <td>SynthID</td>
@@ -135,66 +175,43 @@ export default function Landing() {
               </tbody>
             </table>
           </div>
-          <p className="hint" style={{ marginTop: "var(--s-3)" }}>
-            These are different problems. A style-protection tool does not stop someone from
-            editing your photo; a provenance manifest does not change how an editor behaves.
-          </p>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container">
-          <h2>Pricing</h2>
-          <p style={{ marginTop: "var(--s-4)" }}>
-            During the research preview the platform is free: up to 30 protected images per month
-            per account. Paid plans are planned but not implemented, and this page will say so
-            until they exist.
-          </p>
         </div>
       </section>
 
       <section className="section">
         <div className="container">
           <h2>Frequently asked</h2>
-          <div style={{ marginTop: "var(--s-4)" }}>
+          <p style={{ marginTop: "var(--s-4)" }}>
+            The full list is on the <Link to="/faq">FAQ page</Link>. The short version:
+          </p>
+          <div style={{ marginTop: "var(--s-3)" }}>
             <details className="faq">
               <summary>Will the protected image look different?</summary>
               <p>
-                The perturbation is bounded at a maximum of a few pixel values per channel and is
-                optimized to stay imperceptible. The workspace shows you real measured deltas —
-                PSNR, SSIM, and the actual maximum pixel change — before you download anything.
+                No — and the workspace shows you real measurements (PSNR, SSIM, maximum pixel
+                change) before you download anything.
               </p>
             </details>
             <details className="faq">
               <summary>Does it survive posting to social platforms?</summary>
               <p>
-                Often not fully. Platforms resize and recompress images, which is documented to
-                weaken adversarial perturbations. Treat protection as strongest for the original
-                file and verify against the transformations you expect.
+                Often not fully: platforms resize and recompress images, which weakens protection.
+                It is strongest for the original file.
               </p>
             </details>
             <details className="faq">
               <summary>Does it stop deepfakes of my face?</summary>
               <p>
-                No tool can promise that. This method targets diffusion editing pipelines
-                generally; it is not a face-specific defense, and we do not claim identity
-                protection.
+                No tool can promise that. This targets diffusion editing pipelines generally and
+                provides no face-specific guarantee.
               </p>
             </details>
             <details className="faq">
-              <summary>What happens to my uploads?</summary>
+              <summary>Do I need an account?</summary>
               <p>
-                They are stored privately for your account only, excluded from logs, never used
-                for training, and never sent to external AI services. You can delete images and
-                outputs at any time; files past the retention window are purged automatically.
-              </p>
-            </details>
-            <details className="faq">
-              <summary>Is the method original research?</summary>
-              <p>
-                No. We reimplement the encoder-attack method from the PhotoGuard paper (Salman et
-                al., 2023, MIT-licensed reference code) with production engineering changes that
-                are documented openly. Credit belongs to the original authors.
+                No. Without an account your files are automatically deleted within{" "}
+                {config?.guest?.retention_hours ?? 24} hours. A free account keeps them for{" "}
+                {config?.account_retention_days ?? 30} days and raises the daily limits.
               </p>
             </details>
           </div>
@@ -202,10 +219,21 @@ export default function Landing() {
       </section>
 
       <footer className="site">
-        <div className="container">
-          Research preview. Protection raises difficulty under tested conditions; it is not a
-          guarantee. Method: reimplementation of PhotoGuard (arXiv:2302.06588) — credit to MadryLab
-          and the paper's authors.
+        <div className="container footer-grid">
+          <div>
+            <strong style={{ color: "var(--text-2)" }}>Image Card</strong>
+            <p style={{ marginTop: "var(--s-2)", maxWidth: "52ch" }}>
+              Research preview. Protection raises the difficulty of some AI-editing pipelines
+              under tested conditions; it is not a guarantee. Method: reimplementation of
+              PhotoGuard (arXiv:2302.06588) — credit to MadryLab and the paper's authors.
+            </p>
+          </div>
+          <nav aria-label="Footer" className="footer-nav">
+            <Link to="/faq">FAQ</Link>
+            <Link to="/contact">Contact</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/privacy">Privacy</Link>
+          </nav>
         </div>
       </footer>
     </main>

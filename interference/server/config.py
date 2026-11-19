@@ -50,6 +50,14 @@ class Settings:
         self.free_monthly_jobs = _int("INTERFERENCE_FREE_MONTHLY_JOBS", 30)
         self.free_storage_mb = _int("INTERFERENCE_FREE_STORAGE_MB", 500)
 
+        # Guest (no-account) protection: tighter limits and short automatic deletion.
+        self.guest_retention_hours = _int("INTERFERENCE_GUEST_RETENTION_HOURS", 24)
+        self.guest_max_files = _int("INTERFERENCE_GUEST_MAX_FILES", 2)
+        self.guest_storage_mb = _int("INTERFERENCE_GUEST_STORAGE_MB", 100)
+        self.guest_uploads_per_day = _int("INTERFERENCE_GUEST_UPLOADS_PER_DAY", 6)
+        self.guest_active_jobs = _int("INTERFERENCE_GUEST_ACTIVE_JOBS", 2)
+        self.rate_guest_create = (6, 3600)
+
         # Engine defaults. SD-2.x repos were removed from Hugging Face (verified 2026-11);
         # stable-diffusion-v1-5 is the community re-host of the exact checkpoint the
         # PhotoGuard reference notebooks used (runwayml/stable-diffusion-v1-5).

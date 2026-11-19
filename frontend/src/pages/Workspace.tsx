@@ -129,6 +129,9 @@ function JobStatusPanel({ job }: { job: Job }) {
         <span className={`badge ${job.status === "completed" ? "badge-ok" : job.status === "failed" ? "badge-err" : job.status === "cancelled" ? "badge-warn" : active ? "badge-active" : ""}`}>
           {job.status}
         </span>
+        {job.status === "queued" && job.queue_position !== undefined && (
+          <span className="meta">position in queue: {job.queue_position}</span>
+        )}
         {active && <span className="meta">{job.stage}{job.status === "processing" ? ` · ${pct}%` : ""}</span>}
         <span style={{ flex: 1 }} />
         <Link to="/app/history" className="meta">

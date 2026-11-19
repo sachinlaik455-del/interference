@@ -92,7 +92,13 @@ def protect_image(
             actual_step_size = step_size - (step_size - step_size / 100) / iters * i
 
             x_adv.requires_grad_(True)
-            latent = vae.encode(x_adv.to(vae_dtype)).latent_dist.mean
+            # Checkpointed encode: the forward is recomputed during backward, capping
+            # activation memory so the optimization stays within a shared-VRAM GPU
+            # (identical gradients, modest time cost).
+            encoded = torch.utils.checkpoint.checkpoint(
+                vae.encode, x_adv.to(vae_dtype), use_reentrant=False
+            )
+            latent = encoded.latent_dist.mean
             diff = latent if target is None else latent - target
             loss = diff.norm()
             if not torch.isfinite(loss):

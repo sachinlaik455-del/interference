@@ -296,3 +296,34 @@ footer.site {
   .viewer-stage.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
   .topnav { display: none; }
 }
+
+/* ---------- guest banner + footer ---------- */
+.guest-banner {
+  background: var(--accent-soft);
+  color: var(--accent-2);
+  font-size: var(--size-0);
+  padding: 6px var(--s-6);
+  text-align: center;
+}
+.footer-grid {
+  display: flex;
+  gap: var(--s-7);
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.footer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--size-1);
+}
+.hero-demo img { width: 100%; height: auto; }
+.btn-protect { min-width: 200px; justify-content: center; }
+
+@media (max-width: 640px) {
+  .btn-protect { width: 100%; }
+  .toolbar .field { width: 100%; }
+  .hero { padding-top: var(--s-7); }
+  .guest-banner { padding: 6px var(--s-4); }
+}
