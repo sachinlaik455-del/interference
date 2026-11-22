@@ -1,0 +1,12 @@
+[submodule ".research/mist"]
+	path = .research/mist
+	url = https://github.com/psyker-team/mist
+[submodule ".research/mist-v2"]
+	path = .research/mist-v2
+	url = https://github.com/psyker-team/mist-v2
+[submodule ".research/photoguard"]
+	path = .research/photoguard
+	url = https://github.com/MadryLab/photoguard
+[submodule ".research/robust-style-mimicry"]
+	path = .research/robust-style-mimicry
+	url = https://github.com/ethz-spylab/robust-style-mimicry

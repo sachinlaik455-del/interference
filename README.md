@@ -17,6 +17,23 @@ what was changed.
 - Free plan: 30 jobs/month, 500 MB storage, 30-day retention (server-enforced).
 - Paid plans are planned, not implemented.
 
+## Get the code
+
+```bash
+git clone https://github.com/sachinlaik455-del/interference.git
+cd interference
+```
+
+Or download the ZIP from the green **Code** button on GitHub. The ZIP contains the complete
+application: backend, frontend source, prebuilt `frontend/dist`, tests, docs and evaluation
+fixtures. The four third-party research repositories under `.research/` are git submodules
+and are therefore not included in the ZIP; fetch them only if you want the reference
+implementations:
+
+```bash
+git submodule update --init --recursive
+```
+
 ## Requirements
 
 - Python 3.12+ (tested on 3.14), CUDA GPU recommended (tested on 6 GB RTX 3050; the encoder
@@ -28,8 +45,10 @@ what was changed.
 ```bash
 python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt      # Windows; CUDA 12.6 wheels for torch
+
+# Optional: rebuild the SPA. A prebuilt frontend/dist is committed and served by the API.
 npm --prefix frontend install
-npm --prefix frontend run build                    # outputs frontend/dist, served by the API
+npm --prefix frontend run build
 ```
 
 On Linux/macOS use the usual venv paths. Without a CUDA GPU, install plain `torch` from PyPI;
@@ -75,9 +94,19 @@ secure-cookie flag, and the SD model id. Secrets live in `data/secret_key` (auto
 - `frontend/` — React SPA (comparison viewer with synchronized zoom, slider, delta loupe)
 - `docs/` — architecture, protection method, evaluation, security & privacy, deployment
 
+## Working together
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development loop, test commands and review
+workflow. The short version:
+
+1. Branch from `main`: `git switch -c feature/short-name`.
+2. Run the CPU suite before pushing: `python -m pytest tests -x -q`.
+3. Open a pull request describing what changed, why, and what you measured.
+
 ## License and attribution
 
-This project reimplements the method from PhotoGuard (MadryLab, MIT). The reimplementation is
-independent engineering; no code was copied from the research repository. Model weights:
+The Interference code is MIT licensed; see [`LICENSE`](LICENSE). This project reimplements
+the method from PhotoGuard (MadryLab, MIT). The reimplementation is independent engineering;
+no code was copied from the research repository. Model weights:
 `stabilityai/stable-diffusion-2-1-base`, CreativeML Open RAIL++-M license. Research findings
 about the limits of perturbation-based protection are cited in the docs.

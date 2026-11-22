@@ -6,7 +6,6 @@ __pycache__/
 data/
 models/
 node_modules/
-frontend/dist/
 .hallmark/
 evaluation/results/
 *.log
