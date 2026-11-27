@@ -29,11 +29,13 @@ subject to `‖x' − x‖∞ ≤ ε` and `x' ∈ [−1, 1]`.
 
 ## Model dependency
 
-`stabilityai/stable-diffusion-2-1-base` — its VAE (`AutoencoderKL`). We use SD 2.1 base because
-the original `runwayml/stable-diffusion-v1-5` checkpoint was removed from Hugging Face in 2024;
-SD 2.1-base is publicly downloadable without authentication gates, uses the same VAE
-architecture and scaling, and is also one of the checkpoints evaluated in the paper. Its license
-(CreativeML Open RAIL++-M) permits commercial use.
+`stable-diffusion-v1-5/stable-diffusion-v1-5` — its VAE (`AutoencoderKL`). The original
+`runwayml/stable-diffusion-v1-5` checkpoint was removed from Hugging Face in 2024 and the
+`stabilityai/stable-diffusion-2*` repositories were also removed (verified 2026-11, 404);
+we therefore use the community re-host of the exact SD 1.5 checkpoint the reference
+notebooks used. It is publicly downloadable without authentication gates, uses the same VAE
+architecture and scaling, and is one of the checkpoint families evaluated in the paper. Its
+license (CreativeML Open RAIL-M) permits commercial use.
 
 ## Engineering deltas from the reference (and why)
 

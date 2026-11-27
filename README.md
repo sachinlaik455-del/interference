@@ -1,6 +1,6 @@
-# Interference
+# Image Card
 
-An image-protection web platform. Interference applies a bounded, imperceptible adversarial
+An image-protection web platform. Image Card applies a bounded, imperceptible adversarial
 perturbation to photographs to raise the difficulty of unauthorized AI editing — a production
 reimplementation of the **PhotoGuard** encoder-attack method (Salman et al., arXiv:2302.06588,
 MIT-licensed reference code by MadryLab).
@@ -105,8 +105,10 @@ workflow. The short version:
 
 ## License and attribution
 
-The Interference code is MIT licensed; see [`LICENSE`](LICENSE). This project reimplements
-the method from PhotoGuard (MadryLab, MIT). The reimplementation is independent engineering;
-no code was copied from the research repository. Model weights:
-`stabilityai/stable-diffusion-2-1-base`, CreativeML Open RAIL++-M license. Research findings
-about the limits of perturbation-based protection are cited in the docs.
+The Image Card code is proprietary (all rights reserved; see [`LICENSE`](LICENSE)) — this
+repository is private and the product is not open-source. The protection method is an
+independent reimplementation of PhotoGuard (MadryLab, MIT) — the reimplementation is
+independent engineering; no code was copied from the research repository. Third-party
+licenses, model-weight terms and required attributions: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+Model weights: `stable-diffusion-v1-5/stable-diffusion-v1-5`, CreativeML Open RAIL-M license.
+Research findings about the limits of perturbation-based protection are cited in the docs.
