@@ -179,6 +179,12 @@ def main() -> None:
     all_results = []
     for p in image_paths:
         for profile in args.profiles.split(","):
+            existing = out_dir / f"{p.stem}_{profile}.json"
+            if existing.exists():
+                # Resumable: a completed (image, profile) pair is reused, not recomputed.
+                print(f"[audit] {p.name} x {profile} — cached", flush=True)
+                all_results.append(json.loads(existing.read_text()))
+                continue
             print(f"[audit] {p.name} x {profile} …", flush=True)
             t0 = time.monotonic()
             r = evaluate_image(p, profile, out_dir)
