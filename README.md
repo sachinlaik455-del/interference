@@ -1,5 +1,8 @@
 # Image Card
 
+**Proprietary commercial software** — private repository, all rights reserved (see
+`LICENSE`). Not open-source.
+
 An image-protection web platform. Image Card applies a bounded, imperceptible adversarial
 perturbation to photographs to raise the difficulty of unauthorized AI editing — a production
 reimplementation of the **PhotoGuard** encoder-attack method (Salman et al., arXiv:2302.06588,

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from ..engine import InvalidImage, inspect_image
+from . import plans
 from .auth import check_csrf, get_current_user, require_same_user
 from .config import settings
 from .db import db, utcnow
@@ -49,12 +50,12 @@ def upload_images(
 ):
     check_csrf(request)
     enforce(request, "upload", settings.rate_upload, by_user=user["id"])
-    batch_cap = settings.guest_max_files if user["is_guest"] else settings.max_batch_files
-    if not files or len(files) > batch_cap:
-        raise ApiError(422, "batch_limit", f"Upload between 1 and {batch_cap} files.")
+    limits = plans.limits_for(user)
+    if not files or len(files) > limits.max_batch_files:
+        raise ApiError(422, "batch_limit", f"Upload between 1 and {limits.max_batch_files} files.")
 
     max_bytes = settings.max_upload_mb * 1024 * 1024
-    quota_bytes = (settings.guest_storage_mb if user["is_guest"] else settings.free_storage_mb) * 1024 * 1024
+    quota_bytes = limits.storage_mb * 1024 * 1024
     created = []
     for f in files:
         data = f.file.read(max_bytes + 1)
@@ -80,15 +81,15 @@ def upload_images(
         # cannot both pass the check against a stale baseline (SQLite serializes writers).
         try:
             with db() as conn:
-                if user["is_guest"]:
+                if limits.uploads_per_day is not None:
                     recent = conn.execute(
                         "SELECT COUNT(*) AS n FROM images WHERE user_id=? AND created_at >= ?",
                         (user["id"], _day_ago()),
                     ).fetchone()["n"]
-                    if recent + len(files) > settings.guest_uploads_per_day:
+                    if recent + len(files) > limits.uploads_per_day:
                         raise ApiError(
                             429, "guest_daily_limit",
-                            f"Guest limit: {settings.guest_uploads_per_day} images per day. "
+                            f"Guest limit: {limits.uploads_per_day} images per day. "
                             "Create a free account for a larger allowance.",
                         )
                 used = conn.execute(

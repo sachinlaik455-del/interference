@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..engine import ALGORITHM_VERSION
 from ..engine.profiles import DIFFUSION_PROFILE, public_profiles
+from . import plans
 from .auth import check_csrf, get_current_user, require_same_user
 from .config import settings
 from .db import db, utcnow
@@ -100,15 +101,15 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
             raise ApiError(404, "not_found", "Image not found.")
         require_same_user(user, image["user_id"])
 
-        active_cap = settings.guest_active_jobs if user["is_guest"] else settings.max_active_jobs_per_user
+        limits = plans.limits_for(user)
         active = conn.execute(
             "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND status IN (?,?,?,?)",
             (user["id"], *ACTIVE_STATUSES[:4]),
         ).fetchone()["n"]
-        if active >= active_cap:
+        if active >= limits.active_jobs:
             raise ApiError(
                 429, "active_job_limit",
-                f"At most {active_cap} jobs can be queued or running at once.",
+                f"At most {limits.active_jobs} jobs can be queued or running at once.",
             )
 
         duplicate = conn.execute(
@@ -118,29 +119,29 @@ def create_job(body: JobCreate, request: Request, user: dict = Depends(get_curre
         if duplicate:
             raise ApiError(409, "duplicate_job", "A job for this image and profile is already running.")
 
-        if user["is_guest"]:
+        if limits.uploads_per_day is not None:
             from .routes_images import _day_ago
 
             day_jobs = conn.execute(
                 "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
                 (user["id"], _day_ago()),
             ).fetchone()["n"]
-            if day_jobs >= settings.guest_uploads_per_day:
+            if day_jobs >= limits.uploads_per_day:
                 raise ApiError(
                     403, "guest_daily_limit",
-                    f"Guest limit: {settings.guest_uploads_per_day} protections per day. "
+                    f"Guest limit: {limits.uploads_per_day} protections per day. "
                     "Create a free account for a larger allowance.",
                 )
-        else:
+        elif limits.monthly_jobs is not None:
             month_start = datetime.now(UTC).strftime("%Y-%m-01T00:00:00")
             monthly = conn.execute(
                 "SELECT COUNT(*) AS n FROM jobs WHERE user_id=? AND created_at >= ?",
                 (user["id"], month_start),
             ).fetchone()["n"]
-            if monthly >= settings.free_monthly_jobs:
+            if monthly >= limits.monthly_jobs:
                 raise ApiError(
                     403, "monthly_quota",
-                    f"Free plan covers {settings.free_monthly_jobs} jobs per month. Quota reached.",
+                    f"Free plan covers {limits.monthly_jobs} jobs per month. Quota reached.",
                 )
 
         conn.execute(
