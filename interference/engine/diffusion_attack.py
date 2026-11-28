@@ -18,7 +18,7 @@ import torch
 from PIL import Image
 from torch.nn import functional as F
 
-from .encoder_attack import EngineError, ProtectionCancelled, _attack_size, _to_tensor
+from .encoder_attack import ProtectionCancelled, _attack_size, _to_tensor
 
 VAE_SCALE = 0.18215
 
@@ -62,7 +62,20 @@ def protect_image(
 
     check_every = 5
     final_loss = float("nan")
+    # Wall-clock budget: long UNet-backprop sessions can trip driver resets on
+    # shared-VRAM Windows GPUs (same class as the strong encoder-profile hang);
+    # fail deterministically instead of hanging the worker.
+    max_seconds = 120 + config.iters * 15
+    guard_started = time.monotonic()
     for it in range(config.iters):
+        if time.monotonic() - guard_started > max_seconds:
+            from .encoder_attack import EngineError
+
+            raise EngineError(
+                "Diffusion-attack optimization exceeded the processing budget "
+                "(GPU/driver stall). Retry, or use the encoder-attack profiles."
+            )
+        x_adv = x_adv.detach().requires_grad_(True)
         if cancel_check is not None and it % check_every == 0:
             if cancel_check():
                 raise ProtectionCancelled()
@@ -90,7 +103,7 @@ def protect_image(
                 raise EngineError("Diffusion attack diverged (non-finite loss).")
             grad, = torch.autograd.grad(loss, [x_adv])
             total_grad = grad if total_grad is None else total_grad + grad
-            losses.append(float(loss))
+            losses.append(float(loss.detach()))
 
         final_loss = sum(losses) / len(losses)
         x_adv = x_adv - total_grad.detach().sign() * config.step_size

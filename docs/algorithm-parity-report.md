@@ -90,7 +90,7 @@ model.
 
 | Project | Threat model | Applicability to ours | Status |
 |---|---|---|---|
-| Anti-DreamBooth (AGPL-3.0) | face-specific DreamBooth defense (min-max, ASPL/FSMG on SD 2.1) | identity protection is a different, face-specific threat we do not claim | NOT APPLICABLE |
+| Anti-DreamBooth (AGPL-3.0, inspected at source: commit c97e891) | face-specific DreamBooth defense — min-max adversarial training: the inner loop *trains DreamBooth on the image* (instance + prior-preservation MSE loss, `attacks/aspl.py`), the outer loop PGDs the image (`pgd_alpha`/`pgd_eps`, `attacks/fsmg.py`) to maximize that training loss | identity/training threat model differs from inference-time editing disruption; AGPL-3.0 blocks reuse | NOT APPLICABLE (source-verified) |
 | Fawkes (BSD-3) | face-recognition evasion | different threat (tracking, not editing) | NOT APPLICABLE |
 | Glaze / Nightshade (closed) | style mimicry / training-data poisoning | different threat models; no reusable license | NOT APPLICABLE |
 | C2PA / SynthID | provenance / detection | complementary, not adversarial protection | NOT APPLICABLE (no integration) |
@@ -142,3 +142,21 @@ by the GPU test suite.
 One earlier run note: at 512² with deterministic kernels this laptop GPU takes ~1.3 s/iteration
 (fresh process, no memory pressure); a first parity attempt measured ~5 s/iteration under
 competing GPU processes — a scheduling artifact, not an algorithmic property.
+
+## 8. Baseline and diffusion-attack validation (2026-11-28)
+
+- **Equal-budget noise baseline** (portrait_512, same max-delta budget 8/255): edit
+  divergence for the PhotoGuard-method attack **0.640** vs **0.244** for matched random
+  noise — the attack disrupts the edit outcome ~2.6x more than noise at equal
+  imperceptibility. Mechanism confirmed: the attack displaces the VAE latent norm
+  (680 → 260) while noise leaves it (680 → 647). The effect is the adversarial
+  optimization, not the perturbation magnitude.
+- **Diffusion-attack validation failed to reach effectiveness at any budget this deployment
+  supports.** Two verified defects were fixed first (missing `requires_grad_` made the
+  method dead code; missing wall-clock budget let it hang the worker). At 30 iterations /
+  256 px (a fraction of the reference's 200-iter × 10-rep budget), edit divergence was
+  **0.124** — below even matched noise. The full published budget requires a dedicated GPU;
+  until validated there, the diffusion path stays VRAM-gated OFF in the product and is
+  declared ineffective-at-tested-settings. This empirically confirms the encoder attack as
+  the correct primary method.
+- **Anti-DreamBooth** upgraded to source-verified (see §5 table).

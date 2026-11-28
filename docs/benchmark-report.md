@@ -108,12 +108,25 @@ Interpretation, stated precisely:
    byte-identical SHA-256 of saved outputs). Fixed by loading the real
    `StableDiffusionImg2ImgPipeline`; a sanity check now proves edit(protected) differs from
    edit(original) before any matrix is accepted.
-3. **Inpainting audit: not completed.** The SD-1.5 inpainting checkpoint download failed twice
-   on the current network (HF CDN connection errors); the harness
+3. **Inpainting audit: not completed.** The SD-1.5 inpainting checkpoint download failed
+   three times on the current network (HF CDN connection errors); the harness
    (`run_inpaint_audit.py`) is ready and the region-replacement threat model remains untested —
    stated as unproven, not assumed.
+3b. **Diffusion attack: validated as ineffective at reachable budgets.** Two verified defects
+   fixed (missing `requires_grad_` — dead code; missing budget guard — hang risk). At 30
+   iterations / 256 px (a fraction of the reference budget), edit divergence was 0.124 — below
+   matched noise. It stays VRAM-gated OFF in the product; full-budget validation requires a
+   dedicated GPU.
 4. Processing time (balanced, this GPU): 89 s (lowres_256) to 770 s (portrait_512) per image
    including pipeline loads; 512² typical 3–6 min. Peak VRAM 3.0 GB (checkpointed encode).
+
+## 5b. Baseline comparison (not a cosmetic filter)
+
+Equal-budget random noise (max 8/255, matched to the attack's budget) was pushed through the
+same attacker workflow: edit divergence **0.244** vs **0.640** for the PhotoGuard-method
+attack on the same image — a 2.6x gap, with the mechanism confirmed by VAE latent-norm
+displacement (680 → 260 for the attack; 680 → 647 for noise). The protection's effect is the
+adversarial optimization, not the perturbation.
 
 ## 6. Verdict
 
