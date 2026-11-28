@@ -108,10 +108,14 @@ Interpretation, stated precisely:
    byte-identical SHA-256 of saved outputs). Fixed by loading the real
    `StableDiffusionImg2ImgPipeline`; a sanity check now proves edit(protected) differs from
    edit(original) before any matrix is accepted.
-3. **Inpainting audit: not completed.** The SD-1.5 inpainting checkpoint download failed
-   three times on the current network (HF CDN connection errors); the harness
-   (`run_inpaint_audit.py`) is ready and the region-replacement threat model remains untested —
-   stated as unproven, not assumed.
+3. **Inpainting audit: completed with a strong result.** Using the companion SD-1.5
+   inpainting checkpoint (center-region mask, prompt "a red sports car", same seed for both
+   inputs), the inpainting outcome on the protected image diverged from the outcome on the
+   original at **LPIPS 0.590** — region-replacement edits no longer correspond to what the
+   attacker planned from the original. As with img2img, "changed" is not "degraded": CLIP
+   adherence was preserved (0.171 → 0.189). Reproduce:
+   `HF_HUB_OFFLINE=1 python -m interference.evaluation.run_inpaint_audit
+   --image evaluation/test_images_audit/portrait_512.png --profile balanced`.
 3b. **Diffusion attack: validated as ineffective at reachable budgets.** Two verified defects
    fixed (missing `requires_grad_` — dead code; missing budget guard — hang risk). At 30
    iterations / 256 px (a fraction of the reference budget), edit divergence was 0.124 — below

@@ -68,13 +68,7 @@ def main() -> None:
     )
     registry.unload_pipeline()
 
-    from diffusers import StableDiffusionInpaintPipeline
-
-    pipe = StableDiffusionInpaintPipeline.from_pretrained(
-        "stable-diffusion-v1-5/stable-diffusion-inpainting", variant="fp16",
-        torch_dtype=torch.float16 if registry.device == "cuda" else torch.float32,
-    ).to(registry.device)
-    pipe.set_progress_bar_config(disable=True)
+    pipe = registry.pipeline("inpaint")
 
     mask = center_mask(512, 512)
     lpips_fn = registry.lpips_fn()

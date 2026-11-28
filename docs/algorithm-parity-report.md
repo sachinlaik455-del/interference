@@ -160,3 +160,13 @@ competing GPU processes — a scheduling artifact, not an algorithmic property.
   declared ineffective-at-tested-settings. This empirically confirms the encoder attack as
   the correct primary method.
 - **Anti-DreamBooth** upgraded to source-verified (see §5 table).
+
+## 9. Inpainting threat-model validation (2026-11-28)
+
+The companion SD-1.5 inpainting pipeline was run with a fixed center-region mask and prompt
+("a red sports car", seed 777) on the original and the balanced-profile protected image:
+outcome divergence **LPIPS 0.590**. PhotoGuard's inpainting threat model — the paper's second
+scenario — transfers to this reimplementation for outcome disruption, with the same caveat as
+img2img: the attacker's planned result is invalidated, while generic prompt adherence is
+preserved. Raw artifacts: `evaluation/results/audit/inpaint_portrait_512_balanced.json`,
+`edits/inpaint_portrait_512_balanced_*.png`.
