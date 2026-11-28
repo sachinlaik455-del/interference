@@ -14,3 +14,4 @@ api/api
 probe.png
 probe_dl.png
 worker/__pycache__/
+.s3-data/
