@@ -8,7 +8,6 @@ from ..server.config import settings
 from ..server.db import db, init_db, utcnow
 from ..server.errors import log_event
 from ..server.storage import delete_file
-from .pipeline import run_job
 
 _stop = threading.Event()
 
@@ -145,12 +144,45 @@ def main() -> None:
             if row is None:
                 _stop.wait(1.0)
                 continue
-            run_job(row["id"])
+            _run_job_isolated(row["id"])
         except KeyboardInterrupt:
             break
         except Exception as exc:  # noqa: BLE001
             log_event("worker_error", type=type(exc).__name__, detail=str(exc)[:200])
             _stop.wait(2.0)
+
+
+def _run_job_isolated(job_id: str) -> None:
+    """Run one job in a child process with a hard timeout.
+
+    A hung CUDA kernel cannot be interrupted from Python; killing the child
+    process is the only reliable recovery. The child also starts with fresh
+    GPU state, so one bad job cannot poison the next.
+    """
+    import subprocess
+    import sys
+
+    timeout_s = settings.job_timeout_minutes * 60 + 120
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "interference.worker.job_runner", job_id],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    log_event("job_started_isolated", job_id=job_id, pid=proc.pid, timeout_s=timeout_s)
+    try:
+        proc.wait(timeout=timeout_s)
+        return  # the child marked the job completed/failed/cancelled in the DB
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+    with db() as conn:
+        conn.execute(
+            """UPDATE jobs SET status='failed', stage='failed', error_code='timeout',
+               error_message='Job exceeded the maximum processing time (worker reset).',
+               finished_at=? WHERE id=? AND status NOT IN ('completed','failed','cancelled')""",
+            (utcnow(), job_id),
+        )
+    log_event("job_timeout_killed", job_id=job_id)
 
 
 if __name__ == "__main__":

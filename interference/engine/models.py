@@ -9,7 +9,7 @@ import threading
 from dataclasses import dataclass
 
 import torch
-from diffusers import AutoencoderKL, StableDiffusionPipeline
+from diffusers import AutoencoderKL, DiffusionPipeline
 
 from ..server.config import settings
 
@@ -69,13 +69,34 @@ class ModelRegistry:
             return self._vae
 
     # -- evaluation / diffusion attack -------------------------------------
-    def pipeline(self) -> StableDiffusionPipeline:
+    def pipeline(self, kind: str = "img2img") -> DiffusionPipeline:
+        """Load an edit pipeline. kind: 'img2img' | 'inpaint'.
+
+        The img2img variant is the attacker workflow for whole-image edits; the
+        inpaint variant uses the companion SD-1.5 inpainting checkpoint for
+        region-replacement edits. (The base text2img pipeline accepts image=/
+        strength= kwargs silently via **kwargs and must not be used for edits.)
+        """
         with _lock:
             if self._pipe is None:
                 dtype = torch.float16 if self.device == "cuda" else torch.float32
-                pipe = StableDiffusionPipeline.from_pretrained(
-                    self.model_id, variant="fp16", torch_dtype=dtype
-                )
+                if kind == "img2img":
+                    from diffusers import StableDiffusionImg2ImgPipeline
+
+                    pipe = StableDiffusionImg2ImgPipeline.from_pretrained(
+                        self.model_id, variant="fp16", torch_dtype=dtype,
+                        safety_checker=None, requires_safety_checker=False,
+                    )
+                elif kind == "inpaint":
+                    from diffusers import StableDiffusionInpaintPipeline
+
+                    pipe = StableDiffusionInpaintPipeline.from_pretrained(
+                        "stable-diffusion-v1-5/stable-diffusion-inpainting",
+                        variant="fp16", torch_dtype=dtype,
+                        safety_checker=None, requires_safety_checker=False,
+                    )
+                else:
+                    raise ValueError(f"unknown pipeline kind: {kind}")
                 self._pipe = pipe.to(self.device)
                 self._pipe.set_progress_bar_config(disable=True)
             return self._pipe

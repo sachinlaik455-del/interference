@@ -128,3 +128,29 @@ def test_upload_response_reports_oriented_dimensions(deployment):
     im.save(buf, format="JPEG", exif=exif)
     img = upload_image(c, buf.getvalue(), "rotated.jpg")
     assert (img["width"], img["height"]) == (40, 64)
+
+
+def test_malicious_content_and_traversal_filename_rejected(deployment):
+    """Script content with an image extension is rejected; traversal filenames are sanitized
+    and storage keys stay server-generated."""
+    c = deployment
+    register_and_login(c)
+    r = c.post(
+        "/api/images",
+        files=[("files", ("../evil.png", b"<script>alert(1)</script>" * 100, "image/png"))],
+        headers=CSRF,
+    )
+    assert r.status_code == 422  # content signature check fires before anything else
+    r = c.post(
+        "/api/images",
+        files=[("files", ("../evil.png", make_png(32, 32), "image/png"))],
+        headers=CSRF,
+    )
+    assert r.status_code == 201
+    body = r.json()["images"][0]
+    assert body["display_name"] == "evil.png"  # path components stripped
+    from interference.server.db import db
+
+    with db() as conn:
+        rel = conn.execute("SELECT rel_path FROM images WHERE id=?", (body["id"],)).fetchone()["rel_path"]
+    assert "/" in rel and ".." not in rel  # server-generated key, no traversal

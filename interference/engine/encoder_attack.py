@@ -64,6 +64,10 @@ def protect_image(
     dtype = torch.float16 if dev.type == "cuda" else torch.float32
     eps, iters, step_size = config.eps, config.iters, config.step_size
     check_every = 20
+    # Wall-clock guard: CUDA-level hangs on shared-GPU Windows deployments (driver
+    # reset under sustained load) otherwise block the worker forever. A deterministic
+    # failure lets the job fail cleanly and be retried.
+    max_seconds = 60 + iters * 2.5
 
     if deterministic:
         from .models import enable_deterministic_ops
@@ -86,6 +90,11 @@ def protect_image(
     final_loss = float("nan")
     with torch.autocast(dev.type, enabled=dev.type == "cuda"):
         for i in range(iters):
+            if time.monotonic() - started > max_seconds:
+                raise EngineError(
+                    "Optimization exceeded the processing budget for this profile "
+                    "(GPU/driver stall). Retry, or use a different profile."
+                )
             if cancel_check is not None and i % check_every == 0:
                 if cancel_check():
                     raise ProtectionCancelled()

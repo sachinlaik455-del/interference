@@ -98,7 +98,7 @@ def evaluate_image(image_path: Path, profile_name: str, out_dir: Path) -> dict:
         original, registry.vae(), profile, seed, device=device, cancel_check=lambda: False
     )
     registry.unload_pipeline()
-    pipe = registry.pipeline()
+    pipe = registry.pipeline("img2img")
 
     # Attacker edits the original — what they wanted.
     edit_orig = sd_edit(original, pipe)
@@ -121,6 +121,10 @@ def evaluate_image(image_path: Path, profile_name: str, out_dir: Path) -> dict:
     for name, fn in TRANSFORMS_V2.items():
         transformed = fn(protected)
         edit_t = sd_edit(transformed, pipe)
+        # Transforms can change dimensions (crop, social-media composite); the
+        # outcome comparison happens at the attacker's original edit size.
+        if edit_t.size != edit_orig.size:
+            edit_t = edit_t.resize(edit_orig.size, Image.LANCZOS)
         per_transform[name] = {
             "edit_divergence_lpips": perceptual_distance(edit_orig_arr, to_arr(edit_t), lpips_fn, device),
             "clip_cosine": clip_cosine(edit_t, EDIT_PROMPT),
@@ -175,6 +179,9 @@ def main() -> None:
     if not image_paths:
         raise SystemExit(f"No test images in {args.images}. Generate them first.")
 
+    import faulthandler
+
+    faulthandler.dump_traceback_later(1500, exit=True)  # hang watchdog: dump stacks, die
     started = datetime.now(UTC)
     all_results = []
     for p in image_paths:
