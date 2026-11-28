@@ -277,3 +277,23 @@ func DeleteImage(pool *pgxpool.Pool, store *Storage) gin.HandlerFunc {
 }
 
 var _ = minio.PutObjectOptions{}
+
+// DownloadURL issues a short-lived presigned GET URL for one owned image
+// (original or protected). Canvas/img loads cannot carry Bearer headers, so
+// clients fetch this URL and render from it directly.
+func DownloadURL(pool *pgxpool.Pool, store *Storage) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user := currentUser(c)
+		objectKey, _, ok := ownImage(c, pool, c.Param("image_id"), user.ID)
+		if !ok {
+			failErr(c, errNotFound)
+			return
+		}
+		urlStr, err := store.PresignGET(c, objectKey, 10*time.Minute)
+		if err != nil {
+			fail(c, 500, "internal_error", "Internal server error.")
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"url": urlStr, "expires_in": 600})
+	}
+}

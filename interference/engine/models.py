@@ -16,10 +16,9 @@ from ..server.config import settings
 _lock = threading.Lock()
 
 # Reproducible optimization: deterministic cuDNN kernels. CUBLAS_WORKSPACE_CONFIG must
-# be set before the first cuBLAS call in this process. Expandable segments reduce
-# fragmentation on shared-VRAM GPUs (the display also lives in the same 6 GB).
+# be set before the first cuBLAS call in this process. (expandable_segments is NOT
+# enabled: its virtual-memory mapping is unreliable on Windows/WDDM shared GPUs.)
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
-os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 

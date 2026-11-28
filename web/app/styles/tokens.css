@@ -1,0 +1,87 @@
+/* hallmark: stamp v2.0.0 | genre: modern-minimal | theme: custom (graphite + deep teal) | scope: app */
+/* critique: surfaces stay neutral; one accent (teal) marks primary actions and active states; */
+/* the comparison viewer is the rich moment: real image data carries the color. */
+
+:root {
+  /* neutral ramp (graphite, slight cool tint) */
+  --ink-0: #f7f7f6;          /* page background */
+  --ink-1: #fefeFE;          /* raised surface */
+  --ink-2: #efefed;          /* subtle fill */
+  --ink-3: #e3e3e1;          /* hover fill */
+  --line-1: #e0e0dd;         /* hairline borders */
+  --line-2: #c9c9c5;         /* stronger borders */
+  --text-1: #1a1c1e;         /* primary text */
+  --text-2: #55595e;         /* secondary text */
+  --text-3: #84888d;         /* muted text */
+
+  /* accent: deep teal — primary actions, active states, key figures */
+  --accent-1: #0e7268;
+  --accent-2: #0a5d55;       /* pressed */
+  --accent-soft: #e4f0ee;    /* tinted fill */
+  --on-accent: #ffffff;
+
+  /* semantic */
+  --ok-1: #22703c;
+  --ok-soft: #e7f2ea;
+  --warn-1: #9a5b13;
+  --warn-soft: #f7eedd;
+  --err-1: #a13327;
+  --err-soft: #f8e9e7;
+
+  /* type */
+  --font-body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+  --size-0: 0.8125rem;   /* 13px meta */
+  --size-1: 0.875rem;    /* 14px secondary */
+  --size-2: 1rem;        /* 16px body */
+  --size-3: 1.125rem;    /* 18px */
+  --size-4: 1.375rem;    /* 22px section head */
+  --size-5: 1.75rem;     /* 28px page head */
+  --size-6: 2.5rem;      /* 40px display */
+  --weight-1: 400;
+  --weight-2: 500;
+  --weight-3: 600;
+  --leading-1: 1.5;
+  --leading-2: 1.25;
+
+  /* space (4px grid) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 48px; --s-10: 64px;
+
+  /* shape */
+  --r-1: 6px;   /* controls */
+  --r-2: 10px;  /* cards */
+  --r-3: 14px;  /* panels */
+
+  --shadow-1: 0 1px 2px rgb(20 22 24 / 0.05), 0 1px 6px rgb(20 22 24 / 0.04);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --ease-1: cubic-bezier(0.2, 0, 0, 1);
+  --container: 1120px;
+  --container-wide: 1360px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink-0: #16181a;
+    --ink-1: #1e2124;
+    --ink-2: #26292d;
+    --ink-3: #303439;
+    --line-1: #30343a;
+    --line-2: #43484f;
+    --text-1: #ececea;
+    --text-2: #a8acaf;
+    --text-3: #7c8085;
+    --accent-1: #3aa396;
+    --accent-2: #2f8a7f;
+    --accent-soft: #1d2e2b;
+    --on-accent: #0c1210;
+    --ok-1: #6fbf8a;
+    --ok-soft: #1c2b21;
+    --warn-1: #d3a45c;
+    --warn-soft: #2e2718;
+    --err-1: #e08a7e;
+    --err-soft: #331f1c;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 6px rgb(0 0 0 / 0.3);
+  }
+}

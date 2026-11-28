@@ -84,6 +84,7 @@ func run() error {
 		authed.POST("/images", UploadImages(pool, store, limits, cfg))
 		authed.GET("/images", ListImages(pool))
 		authed.GET("/images/:image_id/content", ImageContent(pool, store))
+		authed.GET("/images/:image_id/download-url", DownloadURL(pool, store))
 		authed.GET("/images/:image_id", ImageDetail(pool))
 		authed.DELETE("/images/:image_id", DeleteImage(pool, store))
 		authed.POST("/jobs", CreateJob(pool, limits, cfg))
