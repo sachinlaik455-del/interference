@@ -78,7 +78,7 @@ def create_app() -> FastAPI:
 
         index_file = dist / "index.html"
 
-        @app.get("/{full_path:path}", include_in_schema=False)
+        @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         async def spa_fallback(full_path: str):
             # Registered after the /api routers, so API wins; everything else is the SPA.
             if full_path.startswith("api/"):
@@ -92,7 +92,11 @@ def create_app() -> FastAPI:
             except ValueError:
                 candidate = index_file  # traversal attempt: serve the app shell
             if candidate.is_file():
-                return FileResponse(candidate)
+                response = FileResponse(candidate)
+                if full_path.startswith("assets/"):
+                    # Vite emits content-hashed filenames — cache forever.
+                    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+                return response
             return FileResponse(index_file)
 
     return app

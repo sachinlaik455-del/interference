@@ -1,0 +1,22 @@
+[Unit]
+Description=Image Card API server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=imagecard
+Group=imagecard
+WorkingDirectory=/srv/image-card/app
+EnvironmentFile=/srv/image-card/app/.env
+ExecStart=/srv/image-card/app/.venv/bin/python -m uvicorn interference.server.app:create_app --factory --host 127.0.0.1 --port 8734 --workers 2
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/image-card/data
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

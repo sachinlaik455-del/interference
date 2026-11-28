@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+# Set the real domain at deploy time, then uncomment:
+# Sitemap: https://YOUR_DOMAIN/sitemap.xml

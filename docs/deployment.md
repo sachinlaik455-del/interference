@@ -1,5 +1,9 @@
 # Deployment
 
+Production artifacts live in `deploy/` (Caddyfile, systemd units, step-by-step
+VPS guide with post-deploy checks): see [`deploy/README.md`](deploy/README.md).
+Configuration template: `.env.example`.
+
 ## Local (what we verify)
 
 ```bash

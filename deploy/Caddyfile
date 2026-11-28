@@ -1,0 +1,21 @@
+# Caddy reverse proxy: automatic HTTPS via Let's Encrypt once DNS points here.
+# Replace YOUR_DOMAIN with the real domain in both places.
+
+YOUR_DOMAIN {
+	encode gzip
+	# Long-cache hashed SPA assets
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	# Never cache API responses or app shell
+	header /api/* Cache-Control "no-store"
+
+	reverse_proxy 127.0.0.1:8734
+
+	server {
+		timeouts {
+			read_body 120s
+		}
+		request_body {
+			max_size 64MB
+		}
+	}
+}

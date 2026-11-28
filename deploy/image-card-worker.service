@@ -1,0 +1,22 @@
+[Unit]
+Description=Image Card GPU worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=imagecard
+Group=imagecard
+WorkingDirectory=/srv/image-card/app
+EnvironmentFile=/srv/image-card/app/.env
+# One worker per GPU; keep GPU 0 as default or set CUDA_VISIBLE_DEVICES per instance
+ExecStart=/srv/image-card/app/.venv/bin/python -m interference.worker.main
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/image-card/data
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
