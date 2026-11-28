@@ -10,3 +10,6 @@
 [submodule ".research/robust-style-mimicry"]
 	path = .research/robust-style-mimicry
 	url = https://github.com/ethz-spylab/robust-style-mimicry
+[submodule ".research/Anti-DreamBooth"]
+	path = .research/Anti-DreamBooth
+	url = https://github.com/VinAIResearch/Anti-DreamBooth
