@@ -9,3 +9,8 @@ node_modules/
 .hallmark/
 evaluation/results/
 *.log
+api/api.exe
+api/api
+probe.png
+probe_dl.png
+worker/__pycache__/
